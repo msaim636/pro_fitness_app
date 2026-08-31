@@ -1,3 +1,4 @@
+import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter/material.dart';
 import '../../services/supabase_service.dart';
 
@@ -104,7 +105,7 @@ class _RenewalBottomSheetState extends State<RenewalBottomSheet> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text('Renew Membership', style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold, letterSpacing: -0.5)),
+              Text('Renew Membership', style: GoogleFonts.bebasNeue(color: Colors.white, fontSize: 26, letterSpacing: 1.0)),
               GestureDetector(
                 onTap: () => Navigator.pop(context),
                 child: Container(
@@ -141,13 +142,13 @@ class _RenewalBottomSheetState extends State<RenewalBottomSheet> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(name, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700)),
+                      Text(name, style: GoogleFonts.inter(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700)),
                       const SizedBox(height: 4),
                       Row(
                         children: [
                           Icon(Icons.event_busy, size: 14, color: isExpired ? const Color(0xFFFF3B30) : mutedColor),
                           const SizedBox(width: 4),
-                          Text('Expiry: $expiryStr', style: TextStyle(color: isExpired ? const Color(0xFFFF3B30) : mutedColor, fontSize: 13, fontWeight: FontWeight.w500)),
+                          Text('Expiry: $expiryStr', style: GoogleFonts.inter(color: isExpired ? const Color(0xFFFF3B30) : mutedColor, fontSize: 13, fontWeight: FontWeight.w500)),
                         ],
                       ),
                     ],
@@ -157,7 +158,7 @@ class _RenewalBottomSheetState extends State<RenewalBottomSheet> {
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                     decoration: BoxDecoration(color: const Color(0x1AFF3B30), borderRadius: BorderRadius.circular(20)),
-                    child: const Text('EXPIRED', style: TextStyle(color: Color(0xFFFF3B30), fontSize: 10, fontWeight: FontWeight.bold, letterSpacing: 0.5)),
+                    child: Text('EXPIRED', style: GoogleFonts.barlowCondensed(color: Color(0xFFFF3B30), fontSize: 12, fontWeight: FontWeight.bold, letterSpacing: 1.0)),
                   ),
               ],
             ),
@@ -189,7 +190,7 @@ class _RenewalBottomSheetState extends State<RenewalBottomSheet> {
               icon: _isLoading ? const SizedBox.shrink() : const Icon(Icons.autorenew, size: 22),
               label: _isLoading
                 ? const SizedBox(height: 24, width: 24, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5))
-                : const Text('Confirm Renewal', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, letterSpacing: 0.3)),
+                : Text('Confirm Renewal', style: GoogleFonts.barlowCondensed(fontSize: 18, fontWeight: FontWeight.bold, letterSpacing: 0.5)),
             ),
           ),
         ],
@@ -201,10 +202,10 @@ class _RenewalBottomSheetState extends State<RenewalBottomSheet> {
     return TextField(
       controller: controller,
       keyboardType: type,
-      style: const TextStyle(color: Colors.white, fontSize: 15),
+      style: GoogleFonts.inter(color: Colors.white, fontSize: 15),
       decoration: InputDecoration(
         labelText: label,
-        labelStyle: const TextStyle(color: mutedColor),
+        labelStyle: GoogleFonts.inter(color: mutedColor),
         prefixIcon: Icon(icon, color: mutedColor, size: 20),
         filled: true,
         fillColor: bgColor,
@@ -217,13 +218,13 @@ class _RenewalBottomSheetState extends State<RenewalBottomSheet> {
 
   Widget _buildDropdown(String label, String value, List<String> items, Function(String?) onChanged) {
     return DropdownButtonFormField<String>(
-      value: value,
+      initialValue: value,
       dropdownColor: cardColor,
-      style: const TextStyle(color: Colors.white, fontSize: 15),
+      style: GoogleFonts.inter(color: Colors.white, fontSize: 15),
       icon: const Icon(Icons.keyboard_arrow_down, color: mutedColor),
       decoration: InputDecoration(
         labelText: label,
-        labelStyle: const TextStyle(color: mutedColor),
+        labelStyle: GoogleFonts.inter(color: mutedColor),
         filled: true,
         fillColor: bgColor,
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),

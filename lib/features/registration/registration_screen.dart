@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:go_router/go_router.dart';
 import '../../services/supabase_service.dart';
 
@@ -10,7 +11,6 @@ class RegistrationScreen extends StatefulWidget {
 }
 
 class _RegistrationScreenState extends State<RegistrationScreen> {
-  String? _generatedMemberCode;
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   final _phoneController = TextEditingController();
@@ -34,11 +34,10 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
 
     setState(() {
       _isLoading = true;
-      _generatedMemberCode = null;
     });
 
     try {
-      final code = await supabaseService.registerMember(
+      final responseMap = await supabaseService.registerMember(
         name: _nameController.text.trim(),
         phone: _phoneController.text.trim(),
         gender: _selectedGender,
@@ -48,16 +47,13 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
       );
 
       if (!mounted) return;
-      setState(() {
-        _generatedMemberCode = code;
-      });
       
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Member registered successfully!'), backgroundColor: Color(0xFFA8E063)),
       );
       
       final memberData = {
-        'memberCode': code,
+        'memberCode': responseMap['member_code'],
         'name': _nameController.text.trim(),
         'phone': _phoneController.text.trim(),
         'plan': _selectedPlan,
@@ -72,8 +68,14 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
 
     } catch (e) {
       if (!mounted) return;
+      
+      String errorMessage = 'Error: $e';
+      if (e.toString().contains('23505') || e.toString().contains('members_phone_key')) {
+        errorMessage = 'A member with this phone number is already registered.';
+      }
+      
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error: $e'), backgroundColor: const Color(0xFFFF3B30)),
+        SnackBar(content: Text(errorMessage), backgroundColor: const Color(0xFFFF3B30)),
       );
     } finally {
       if (mounted) {
@@ -89,9 +91,23 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
     return Scaffold(
       backgroundColor: bgColor,
       appBar: AppBar(
-        title: const Text('Add New Member', style: TextStyle(fontWeight: FontWeight.bold)),
-        backgroundColor: bgColor,
-        iconTheme: const IconThemeData(color: orangeColor),
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        leading: Padding(
+          padding: const EdgeInsets.only(left: 16.0, top: 8.0, bottom: 8.0),
+          child: InkWell(
+            onTap: () => Navigator.pop(context),
+            borderRadius: BorderRadius.circular(20),
+            child: Container(
+              decoration: const BoxDecoration(
+                color: Color(0xFF1C1C1E),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(Icons.arrow_back_ios_new, color: Colors.white, size: 20),
+            ),
+          ),
+        ),
+        title: Text('ADD NEW MEMBER', style: GoogleFonts.bebasNeue(color: Colors.white, fontSize: 28, letterSpacing: 1.0)),
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 12.0),
@@ -180,7 +196,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
 
   Widget _buildDropdown(String label, String value, List<String> items, Function(String?) onChanged) {
     return DropdownButtonFormField<String>(
-      value: value,
+      initialValue: value,
       dropdownColor: cardColor,
       style: const TextStyle(color: Colors.white, fontSize: 15),
       icon: const Icon(Icons.keyboard_arrow_down, color: mutedColor),
@@ -200,3 +216,6 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
     );
   }
 }
+
+
+

@@ -2,12 +2,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:go_router/go_router.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 import 'features/dashboard/dashboard_screen.dart';
 import 'features/analytics/analytics_screen.dart';
 import 'features/registration/registration_screen.dart';
 import 'features/registration/qr_success_screen.dart';
 import 'features/check_in/check_in_screen.dart';
+import 'features/auth/login_screen.dart';
+import 'features/auth/register_screen.dart';
+import 'features/profile/profile_screen.dart';
+import 'features/auth/member_setup_screen.dart';
+import 'features/member_dashboard/member_dashboard_screen.dart';
+import 'services/supabase_service.dart';
+
 
 // Supabase configuration
 const String supabaseUrl = 'https://wrehxmpfieccblhpsjxr.supabase.co';
@@ -46,9 +54,81 @@ class ProFitnessApp extends ConsumerWidget {
           elevation: 0,
         ),
         cardColor: const Color(0xFF1C1C1E),
+        snackBarTheme: SnackBarThemeData(
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          backgroundColor: const Color(0xFF1C1C1E),
+          contentTextStyle: GoogleFonts.inter(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w500),
+          elevation: 6,
+          insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+        ),
         useMaterial3: true,
       ),
       routerConfig: _router,
+    );
+  }
+}
+
+class AuthWrapper extends StatefulWidget {
+  const AuthWrapper({super.key});
+
+  @override
+  State<AuthWrapper> createState() => _AuthWrapperState();
+}
+
+class _AuthWrapperState extends State<AuthWrapper> {
+  bool _isLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _checkInitialAuth();
+
+    Supabase.instance.client.auth.onAuthStateChange.listen((data) async {
+      if (!mounted) return;
+      final AuthChangeEvent event = data.event;
+      if (event == AuthChangeEvent.signedIn) {
+        final role = await SupabaseService().getUserRole();
+        if (mounted) {
+          if (role == 'member') {
+            context.go('/member_dashboard');
+          } else {
+            context.go('/dashboard');
+          }
+        }
+      } else if (event == AuthChangeEvent.signedOut) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) context.go('/login');
+        });
+      }
+    });
+  }
+
+  Future<void> _checkInitialAuth() async {
+    final session = Supabase.instance.client.auth.currentSession;
+    if (session == null) {
+      if (mounted) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          context.go('/login');
+        });
+      }
+    } else {
+      final role = await SupabaseService().getUserRole();
+      if (mounted) {
+        if (role == 'member') {
+          context.go('/member_dashboard');
+        } else {
+          context.go('/dashboard');
+        }
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return const Scaffold(
+      backgroundColor: Color(0xFF0A0A0A),
+      body: Center(child: CircularProgressIndicator(color: Color(0xFFFF5722))),
     );
   }
 }
@@ -58,10 +138,30 @@ final _router = GoRouter(
   routes: [
     GoRoute(
       path: '/',
+      builder: (context, state) => const AuthWrapper(),
+    ),
+    GoRoute(
+      path: '/login',
+      builder: (context, state) => const LoginScreen(),
+    ),
+    GoRoute(
+      path: '/member_setup',
+      builder: (context, state) => const MemberSetupScreen(),
+    ),
+    GoRoute(
+      path: '/member_dashboard',
+      builder: (context, state) => const MemberDashboardScreen(),
+    ),
+    GoRoute(
+      path: '/dashboard',
       builder: (context, state) => const DashboardScreen(),
     ),
     GoRoute(
       path: '/register',
+      builder: (context, state) => const RegisterScreen(), // This is auth register
+    ),
+    GoRoute(
+      path: '/member_register', // Renamed this so it doesn't conflict with auth /register
       builder: (context, state) => const RegistrationScreen(),
     ),
     GoRoute(
@@ -78,6 +178,10 @@ final _router = GoRouter(
     GoRoute(
       path: '/analytics',
       builder: (context, state) => const AnalyticsScreen(),
+    ),
+    GoRoute(
+      path: '/profile',
+      builder: (context, state) => const ProfileScreen(),
     ),
   ],
 );

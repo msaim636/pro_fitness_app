@@ -1,6 +1,8 @@
+import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
-import 'package:go_router/go_router.dart';
+import '../../widgets/skeleton.dart';
+
 import '../../services/supabase_service.dart';
 
 class AnalyticsScreen extends StatefulWidget {
@@ -28,7 +30,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> with SingleTickerProv
 
   Future<void> _loadData() async {
     try {
-      final stats = await supabaseService.getDashboardStats();
+      final stats = await supabaseService.getDashboardStats().timeout(const Duration(seconds: 10));
       if (mounted) {
         setState(() {
           _stats = stats;
@@ -36,7 +38,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> with SingleTickerProv
         });
       }
     } catch (e) {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted) { debugPrint('Analytics Load Error: '); setState(() => _isLoading = false); }
     }
   }
 
@@ -51,7 +53,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> with SingleTickerProv
     if (_isLoading) {
       return const Scaffold(
         backgroundColor: Color(0xFF0A0A0A),
-        body: Center(child: CircularProgressIndicator(color: Color(0xFFFF5722))),
+        body: DashboardSkeleton(),
       );
     }
 
@@ -60,11 +62,21 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> with SingleTickerProv
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios, color: Colors.white),
-          onPressed: () => context.pop(),
+        leading: Padding(
+          padding: const EdgeInsets.only(left: 16.0, top: 8.0, bottom: 8.0),
+          child: InkWell(
+            onTap: () => Navigator.pop(context),
+            borderRadius: BorderRadius.circular(20),
+            child: Container(
+              decoration: const BoxDecoration(
+                color: Color(0xFF1C1C1E),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(Icons.arrow_back_ios_new, color: Colors.white, size: 20),
+            ),
+          ),
         ),
-        title: const Text('Advanced Analytics', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+        title: Text('Advanced Analytics', style: GoogleFonts.bebasNeue(color: Colors.white, fontSize: 28, letterSpacing: 1.0)),
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
@@ -78,7 +90,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> with SingleTickerProv
             const SizedBox(height: 24),
             _buildAnimatedCard(
               delay: 200,
-              child: _buildPeakHoursChart(),
+              child: _buildPlanDistributionChart(),
             ),
             const SizedBox(height: 24),
             _buildAnimatedCard(
@@ -137,6 +149,13 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> with SingleTickerProv
 
   Widget _buildRevenueCard() {
     final revenue = _stats['revenue'] ?? 0;
+    final List<double> weeklyRev = (_stats['weekly_revenue'] as List<dynamic>?)?.map((e) => (e as num).toDouble()).toList() ?? [0.0, 0.0, 0.0, 0.0];
+    
+    double maxVal = 0;
+    for (var val in weeklyRev) {
+      if (val > maxVal) maxVal = val;
+    }
+    final maxY = maxVal == 0 ? 10.0 : maxVal + (maxVal * 0.2);
     
     return Container(
       padding: const EdgeInsets.all(20),
@@ -151,108 +170,39 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> with SingleTickerProv
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text('Monthly Revenue', style: TextStyle(color: Color(0xFF8E8E93), fontSize: 14, fontWeight: FontWeight.w600)),
+              Text('Monthly Revenue', style: GoogleFonts.bebasNeue(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w600)),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
                   color: const Color(0xFFA8E063).withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: const Text('+14%', style: TextStyle(color: Color(0xFFA8E063), fontSize: 12, fontWeight: FontWeight.bold)),
+                child: Text('+14%', style: GoogleFonts.barlowCondensed(color: Color(0xFFA8E063), fontSize: 12, fontWeight: FontWeight.bold)),
               )
             ],
           ),
           const SizedBox(height: 12),
-          Text('Rs ${revenue.toInt()}', style: const TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.bold)),
+          Text('Rs ${revenue.toInt()}', style: GoogleFonts.inter(color: Colors.white, fontSize: 32, fontWeight: FontWeight.bold)),
           const SizedBox(height: 24),
           SizedBox(
             height: 150,
             child: _buildChartReveal(
-              child: BarChart(
-                BarChartData(
-                  alignment: BarChartAlignment.spaceAround,
-                  maxY: 100,
-                  barTouchData: BarTouchData(enabled: false),
-                  titlesData: FlTitlesData(
-                    show: true,
-                    bottomTitles: AxisTitles(
-                      sideTitles: SideTitles(
-                        showTitles: true,
-                        getTitlesWidget: (value, meta) {
-                          const style = TextStyle(color: Color(0xFF8E8E93), fontWeight: FontWeight.bold, fontSize: 10);
-                          String text = ['W1', 'W2', 'W3', 'W4'][value.toInt()];
-                          return Padding(padding: const EdgeInsets.only(top: 10), child: Text(text, style: style));
-                        },
-                      ),
-                    ),
-                    leftTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                    topTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                    rightTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                  ),
-                  gridData: FlGridData(show: false),
-                  borderData: FlBorderData(show: false),
-                  barGroups: [
-                    _makeBarGroup(0, 40),
-                    _makeBarGroup(1, 70),
-                    _makeBarGroup(2, 50),
-                    _makeBarGroup(3, 90),
-                  ],
-                ),
-              ),
-            ),
-          )
-        ],
-      ),
-    );
-  }
-
-  BarChartGroupData _makeBarGroup(int x, double y) {
-    return BarChartGroupData(
-      x: x,
-      barRods: [
-        BarChartRodData(
-          toY: y,
-          color: const Color(0xFFA8E063),
-          width: 16,
-          borderRadius: BorderRadius.circular(4),
-          backDrawRodData: BackgroundBarChartRodData(
-            show: true,
-            toY: 100,
-            color: const Color(0xFF2C2C2E),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildPeakHoursChart() {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: const Color(0xFF1C1C1E),
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text('Peak Hours', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 24),
-          SizedBox(
-            height: 180,
-            child: _buildChartReveal(
               child: LineChart(
                 LineChartData(
+                  minY: 0,
+                  maxY: maxY,
                   gridData: FlGridData(show: false),
                   titlesData: FlTitlesData(
                     show: true,
                     bottomTitles: AxisTitles(
                       sideTitles: SideTitles(
                         showTitles: true,
-                        interval: 3,
+                        interval: 1,
                         getTitlesWidget: (value, meta) {
-                          const style = TextStyle(color: Color(0xFF8E8E93), fontWeight: FontWeight.bold, fontSize: 10);
-                          return Padding(padding: const EdgeInsets.only(top: 8), child: Text('${value.toInt()}:00', style: style));
+                          final style = GoogleFonts.inter(color: Color(0xFF8E8E93), fontWeight: FontWeight.bold, fontSize: 10);
+                          if (value < 0 || value > 3) return const SizedBox();
+                          String text = ['W1', 'W2', 'W3', 'W4'][value.toInt()];
+                          return Padding(padding: const EdgeInsets.only(top: 10), child: Text(text, style: style));
                         },
                       ),
                     ),
@@ -263,25 +213,32 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> with SingleTickerProv
                   borderData: FlBorderData(show: false),
                   lineBarsData: [
                     LineChartBarData(
-                      spots: const [
-                        FlSpot(6, 10),
-                        FlSpot(9, 45),
-                        FlSpot(12, 15),
-                        FlSpot(15, 20),
-                        FlSpot(18, 80),
-                        FlSpot(21, 60),
+                      spots: [
+                        FlSpot(0, weeklyRev[0]),
+                        FlSpot(1, weeklyRev[1]),
+                        FlSpot(2, weeklyRev[2]),
+                        FlSpot(3, weeklyRev[3]),
                       ],
                       isCurved: true,
-                      color: const Color(0xFFFF5722),
+                      preventCurveOverShooting: true,
+                      color: const Color(0xFFA8E063),
                       barWidth: 4,
                       isStrokeCapRound: true,
-                      dotData: FlDotData(show: true, getDotPainter: (spot, percent, barData, index) => FlDotCirclePainter(radius: 4, color: const Color(0xFFFF5722), strokeWidth: 2, strokeColor: const Color(0xFF1C1C1E))),
+                      dotData: FlDotData(
+                        show: true,
+                        getDotPainter: (spot, percent, barData, index) => FlDotCirclePainter(
+                          radius: 4,
+                          color: const Color(0xFFA8E063),
+                          strokeWidth: 2,
+                          strokeColor: const Color(0xFF1C1C1E),
+                        ),
+                      ),
                       belowBarData: BarAreaData(
                         show: true,
                         gradient: LinearGradient(
                           colors: [
-                            const Color(0xFFFF5722).withValues(alpha: 0.3),
-                            const Color(0xFFFF5722).withValues(alpha: 0.0),
+                            const Color(0xFFA8E063).withValues(alpha: 0.3),
+                            const Color(0xFFA8E063).withValues(alpha: 0.0),
                           ],
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
@@ -295,6 +252,95 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> with SingleTickerProv
           )
         ],
       ),
+    );
+  }
+
+  Widget _buildPlanDistributionChart() {
+    final Map<String, dynamic> planDist = _stats['plan_distribution'] ?? {};
+    final int monthly = (planDist['monthly'] ?? 0) as int;
+    final int quarterly = (planDist['quarterly'] ?? 0) as int;
+    final int halfYearly = (planDist['half_yearly'] ?? 0) as int;
+    final int yearly = (planDist['yearly'] ?? 0) as int;
+    
+    // Find max value to set maxY dynamically
+    final maxVal = [monthly, quarterly, halfYearly, yearly].reduce((a, b) => a > b ? a : b).toDouble();
+    final maxY = maxVal == 0 ? 10.0 : maxVal + (maxVal * 0.2);
+
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1C1C1E),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Plan Distribution', style: GoogleFonts.bebasNeue(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 24),
+          SizedBox(
+            height: 180,
+            child: _buildChartReveal(
+              child: BarChart(
+                BarChartData(
+                  alignment: BarChartAlignment.spaceAround,
+                  maxY: maxY,
+                  barTouchData: BarTouchData(enabled: false),
+                  titlesData: FlTitlesData(
+                    show: true,
+                    bottomTitles: AxisTitles(
+                      sideTitles: SideTitles(
+                        showTitles: true,
+                        getTitlesWidget: (value, meta) {
+                          final style = GoogleFonts.inter(color: Color(0xFF8E8E93), fontWeight: FontWeight.bold, fontSize: 10);
+                          String text = '';
+                          switch (value.toInt()) {
+                            case 0: text = '1 Month'; break;
+                            case 1: text = '3 Months'; break;
+                            case 2: text = '6 Months'; break;
+                            case 3: text = '1 Year'; break;
+                          }
+                          return Padding(padding: const EdgeInsets.only(top: 8), child: Text(text, style: style));
+                        },
+                      ),
+                    ),
+                    leftTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                    topTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                    rightTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                  ),
+                  gridData: FlGridData(show: false),
+                  borderData: FlBorderData(show: false),
+                  barGroups: [
+                    _buildBarData(0, monthly.toDouble(), const Color(0xFFFF5722), maxY),
+                    _buildBarData(1, quarterly.toDouble(), const Color(0xFFA8E063), maxY),
+                    _buildBarData(2, halfYearly.toDouble(), const Color(0xFFFFD54F), maxY),
+                    _buildBarData(3, yearly.toDouble(), const Color(0xFF4A90E2), maxY),
+                  ],
+                ),
+              ),
+            ),
+          )
+        ],
+      ),
+    );
+  }
+
+    BarChartGroupData _buildBarData(int x, double y, Color color, double maxY) {
+    return BarChartGroupData(
+      x: x,
+      barRods: [
+        BarChartRodData(
+          toY: y,
+          color: color,
+          width: 16,
+          borderRadius: BorderRadius.circular(4),
+          backDrawRodData: BackgroundBarChartRodData(
+            show: true,
+            toY: maxY,
+            color: const Color(0xFF2C2C2E),
+          ),
+        ),
+      ],
     );
   }
 
@@ -314,7 +360,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> with SingleTickerProv
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Member Status Breakdown', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+          Text('Member Status Breakdown', style: GoogleFonts.bebasNeue(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold)),
           const SizedBox(height: 24),
           SizedBox(
             height: 200,
@@ -337,21 +383,21 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> with SingleTickerProv
                               value: active.toDouble() * animValue,
                               title: active > 0 ? '$active' : '',
                               radius: 20,
-                              titleStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.black),
+                              titleStyle: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.black),
                             ),
                             PieChartSectionData(
                               color: Colors.redAccent,
                               value: expired.toDouble() * animValue,
                               title: expired > 0 ? '$expired' : '',
                               radius: 20,
-                              titleStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white),
+                              titleStyle: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white),
                             ),
                             PieChartSectionData(
                               color: const Color(0xFF4FC3F7),
                               value: pending.toDouble() * animValue,
                               title: pending > 0 ? '$pending' : '',
                               radius: 20,
-                              titleStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white),
+                              titleStyle: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white),
                             ),
                           ],
                         ),
@@ -363,8 +409,8 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> with SingleTickerProv
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Text('Total', style: TextStyle(color: Color(0xFF8E8E93), fontSize: 12)),
-                      Text('$total', style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold)),
+                      Text('Total', style: GoogleFonts.inter(color: Color(0xFF8E8E93), fontSize: 16)),
+                      Text('$total', style: GoogleFonts.inter(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold)),
                     ],
                   ),
                 )
@@ -394,7 +440,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> with SingleTickerProv
       children: [
         Container(width: 10, height: 10, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
         const SizedBox(width: 6),
-        Text(label, style: const TextStyle(color: Color(0xFF8E8E93), fontSize: 12)),
+        Text(label, style: GoogleFonts.inter(color: Color(0xFF8E8E93), fontSize: 12)),
       ],
     );
   }
