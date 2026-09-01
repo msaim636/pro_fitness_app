@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:go_router/go_router.dart';
+
 import '../../services/supabase_service.dart';
 
 class MemberSetupScreen extends StatefulWidget {
@@ -23,16 +24,16 @@ class _MemberSetupScreenState extends State<MemberSetupScreen> {
     final confirm = _confirmPasswordController.text;
 
     if (memberCode.isEmpty || password.isEmpty || confirm.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please fill all fields')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Please fill all fields')));
       return;
     }
 
     if (password != confirm) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Passwords do not match')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Passwords do not match')));
       return;
     }
 
@@ -46,19 +47,26 @@ class _MemberSetupScreenState extends State<MemberSetupScreen> {
     setState(() => _isLoading = true);
     try {
       await SupabaseService().claimMemberAccount(memberCode, password);
-      
+
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Account setup successful! Logging in...')),
+          const SnackBar(
+            content: Text('Account setup successful! Logging in...'),
+          ),
         );
         // Navigate to member dashboard
-        context.go('/member_dashboard');
+        final role = await SupabaseService().getUserRole();
+        if (!mounted) return;
+        if (role == 'staff') {
+          context.go('/staff_dashboard');
+        } else {
+          context.go('/member_dashboard');
+        }
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.toString())),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.toString())));
       }
     } finally {
       if (mounted) setState(() => _isLoading = false);
@@ -85,15 +93,22 @@ class _MemberSetupScreenState extends State<MemberSetupScreen> {
             children: [
               Text(
                 'SET UP ACCOUNT',
-                style: GoogleFonts.bebasNeue(color: Colors.white, fontSize: 42, letterSpacing: 1.5),
+                style: GoogleFonts.bebasNeue(
+                  color: Colors.white,
+                  fontSize: 42,
+                  letterSpacing: 1.5,
+                ),
               ),
               const SizedBox(height: 8),
               Text(
-                'Enter your Registration Number to claim your member account and set a password.',
-                style: GoogleFonts.inter(color: const Color(0xFF8E8E93), fontSize: 14),
+                'Enter your 6-digit Registration Code to claim your account and set a password.',
+                style: GoogleFonts.inter(
+                  color: const Color(0xFF8E8E93),
+                  fontSize: 14,
+                ),
               ),
               const SizedBox(height: 48),
-              
+
               TextField(
                 controller: _phoneController,
                 style: GoogleFonts.inter(color: Colors.white),
@@ -118,13 +133,19 @@ class _MemberSetupScreenState extends State<MemberSetupScreen> {
                 decoration: InputDecoration(
                   hintText: 'New Password',
                   hintStyle: GoogleFonts.inter(color: const Color(0xFF8E8E93)),
-                  prefixIcon: const Icon(Icons.lock_outline, color: Color(0xFF8E8E93)),
+                  prefixIcon: const Icon(
+                    Icons.lock_outline,
+                    color: Color(0xFF8E8E93),
+                  ),
                   suffixIcon: IconButton(
                     icon: Icon(
-                      _obscurePassword ? Icons.visibility_off : Icons.visibility,
+                      _obscurePassword
+                          ? Icons.visibility_off
+                          : Icons.visibility,
                       color: const Color(0xFF8E8E93),
                     ),
-                    onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+                    onPressed: () =>
+                        setState(() => _obscurePassword = !_obscurePassword),
                   ),
                   filled: true,
                   fillColor: const Color(0xFF1C1C1E),
@@ -142,7 +163,10 @@ class _MemberSetupScreenState extends State<MemberSetupScreen> {
                 decoration: InputDecoration(
                   hintText: 'Confirm Password',
                   hintStyle: GoogleFonts.inter(color: const Color(0xFF8E8E93)),
-                  prefixIcon: const Icon(Icons.lock_outline, color: Color(0xFF8E8E93)),
+                  prefixIcon: const Icon(
+                    Icons.lock_outline,
+                    color: Color(0xFF8E8E93),
+                  ),
                   filled: true,
                   fillColor: const Color(0xFF1C1C1E),
                   border: OutlineInputBorder(
@@ -166,7 +190,11 @@ class _MemberSetupScreenState extends State<MemberSetupScreen> {
                       ? const CircularProgressIndicator(color: Colors.white)
                       : Text(
                           'Setup & Login',
-                          style: GoogleFonts.bebasNeue(color: Colors.white, fontSize: 24, letterSpacing: 1.2),
+                          style: GoogleFonts.bebasNeue(
+                            color: Colors.white,
+                            fontSize: 24,
+                            letterSpacing: 1.2,
+                          ),
                         ),
                 ),
               ),

@@ -20,7 +20,10 @@ class ProfileScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: const Color(0xFF0A0A0A),
       appBar: AppBar(
-        title: Text('MY PROFILE', style: GoogleFonts.bebasNeue(fontSize: 28, letterSpacing: 1.2)),
+        title: Text(
+          'MY PROFILE',
+          style: GoogleFonts.bebasNeue(fontSize: 28, letterSpacing: 1.2),
+        ),
         centerTitle: true,
         backgroundColor: const Color(0xFF1C1C1E),
         elevation: 0,
@@ -39,15 +42,25 @@ class ProfileScreen extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: const Color(0xFF1C1C1E),
                     shape: BoxShape.circle,
-                    border: Border.all(color: const Color(0xFFFF5722), width: 3),
+                    border: Border.all(
+                      color: const Color(0xFFFF5722),
+                      width: 3,
+                    ),
                     boxShadow: [
-                      BoxShadow(color: const Color(0xFFFF5722).withValues(alpha: 0.2), blurRadius: 16, spreadRadius: 4)
+                      BoxShadow(
+                        color: const Color(0xFFFF5722).withValues(alpha: 0.2),
+                        blurRadius: 16,
+                        spreadRadius: 4,
+                      ),
                     ],
                   ),
                   child: Center(
                     child: Text(
                       fullName.isNotEmpty ? fullName[0].toUpperCase() : 'A',
-                      style: GoogleFonts.bebasNeue(color: Colors.white, fontSize: 48),
+                      style: GoogleFonts.bebasNeue(
+                        color: Colors.white,
+                        fontSize: 48,
+                      ),
                     ),
                   ),
                 ),
@@ -56,25 +69,42 @@ class ProfileScreen extends StatelessWidget {
               Text(
                 fullName,
                 textAlign: TextAlign.center,
-                style: GoogleFonts.bebasNeue(color: Colors.white, fontSize: 32, letterSpacing: 1.5),
+                style: GoogleFonts.bebasNeue(
+                  color: Colors.white,
+                  fontSize: 32,
+                  letterSpacing: 1.5,
+                ),
               ),
               const SizedBox(height: 8),
               Text(
                 email,
                 textAlign: TextAlign.center,
-                style: GoogleFonts.inter(color: const Color(0xFF8E8E93), fontSize: 16),
+                style: GoogleFonts.inter(
+                  color: const Color(0xFF8E8E93),
+                  fontSize: 16,
+                ),
               ),
               const SizedBox(height: 48),
               const Spacer(),
               ElevatedButton.icon(
                 onPressed: () => _logout(context),
                 icon: const Icon(Icons.logout, color: Colors.white),
-                label: Text('LOGOUT', style: GoogleFonts.inter(fontSize: 16, fontWeight: FontWeight.bold, letterSpacing: 1.0)),
+                label: Text(
+                  'LOGOUT',
+                  style: GoogleFonts.inter(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    letterSpacing: 1.0,
+                  ),
+                ),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: Colors.redAccent.withValues(alpha: 0.2),
                   foregroundColor: Colors.redAccent,
                   padding: const EdgeInsets.symmetric(vertical: 16),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: const BorderSide(color: Colors.redAccent)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: const BorderSide(color: Colors.redAccent),
+                  ),
                   elevation: 0,
                 ),
               ),

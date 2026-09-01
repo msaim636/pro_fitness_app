@@ -1,155 +1,387 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../core/content_filter.dart';
+
 class SupabaseService {
-  final _client = Supabase.instance.client;
+  final SupabaseClient _client = Supabase.instance.client;
 
   String? get _userId => _client.auth.currentUser?.id;
 
-  // Generate unique member code
-  String _generateMemberCode() {
-    final timestamp = DateTime.now().millisecondsSinceEpoch.toString();
-    return 'PFS-$timestamp';
+  // ==========================================
+  // OWNER AUTHENTICATION
+  // ==========================================
+  Future<void> loginOwner(String email, String password) async {
+    await _client.auth.signInWithPassword(email: email, password: password);
   }
 
-  // Register a new member
-  Future<Map<String, dynamic>> registerMember({
+  // ==========================================
+  // MEMBER AUTHENTICATION & DASHBOARD
+  // ==========================================
+
+  // Check if current user is an owner or member
+  Future<String> getUserRole() async {
+    final user = _client.auth.currentUser;
+    if (user == null) return 'none';
+
+    // Check metadata first
+    if (user.userMetadata != null && user.userMetadata!['role'] != null) {
+      return user.userMetadata!['role'];
+    }
+
+    try {
+      // Fallback: Check if member
+      final memberCheck = await _client
+          .from('members')
+          .select('id')
+          .eq('auth_id', user.id)
+          .maybeSingle();
+      if (memberCheck != null) {
+        return 'member';
+      }
+
+      // Fallback: Check if staff
+      final staffCheck = await _client
+          .from('staff')
+          .select('id')
+          .eq('auth_id', user.id)
+          .maybeSingle();
+      if (staffCheck != null) {
+        return 'staff';
+      }
+    } catch (e) {
+      // Ignore
+    }
+    return 'owner';
+  }
+
+  // Member signs up / claims account
+  Future<void> claimMemberAccount(String memberCode, String password) async {
+    final email = "$memberCode@profitness.com";
+
+    // 1. Sign up as a new auth user
+    try {
+      final res = await _client.auth.signUp(email: email, password: password);
+
+      if (res.user == null) {
+        throw Exception('Failed to create account.');
+      }
+    } on AuthException catch (e) {
+      if (e.message.toLowerCase().contains('already registered') ||
+          e.code == 'user_already_exists') {
+        throw Exception(
+          'This account is already set up. Please go back and use the LOGIN button.',
+        );
+      }
+      rethrow;
+    }
+
+    // 2. Call unified RPC to link account and get role
+    try {
+      final role = await _client.rpc(
+        'claim_user_account',
+        params: {'p_code': memberCode},
+      ) as String;
+      // Update metadata with actual role
+      await _client.auth.updateUser(UserAttributes(data: {'role': role}));
+    } catch (e) {
+      throw Exception(
+        'Could not link account. Make sure the registration number is correct and not already claimed. ($e)',
+      );
+    }
+  }
+
+  // Member login
+  Future<void> loginMember(String memberCode, String password) async {
+    final email = "$memberCode@profitness.com";
+
+    // Attempt login with generic email
+    try {
+      await _client.auth.signInWithPassword(email: email, password: password);
+    } catch (e) {
+      // Fallback for old users who used @member.profitness.com
+      if (e is AuthException &&
+          e.message.toLowerCase().contains('invalid login credentials')) {
+        try {
+          final oldEmail = "$memberCode@member.profitness.com";
+          await _client.auth.signInWithPassword(
+            email: oldEmail,
+            password: password,
+          );
+        } catch (e2) {
+          throw Exception('Invalid Registration Number or Password.');
+        }
+      } else {
+        throw Exception('Invalid Registration Number or Password.');
+      }
+    }
+
+    // Expiry check logic (only for members)
+    try {
+      final res = await _client.auth.getUser();
+      if (res.user != null) {
+        final role = res.user!.userMetadata?['role'];
+        if (role == 'member') {
+          final memberCheck = await _client
+              .from('members')
+              .select('expiry_date')
+              .eq('auth_id', res.user!.id)
+              .maybeSingle();
+          if (memberCheck == null) {
+            await _client.auth.signOut();
+            throw Exception(
+              'Your account has been removed. Please contact the gym owner.',
+            );
+          }
+          final expiryStr = memberCheck['expiry_date'];
+          if (expiryStr != null) {
+            final expiry = DateTime.tryParse(expiryStr.toString());
+            if (expiry != null) {
+              final today = DateTime.now();
+              final expiryDate = DateTime(
+                expiry.year,
+                expiry.month,
+                expiry.day,
+              );
+              if (expiryDate.isBefore(
+                DateTime(today.year, today.month, today.day),
+              )) {
+                await _client.auth.signOut();
+                throw Exception('Please renew your membership and then login.');
+              }
+            }
+          }
+        }
+      }
+    } catch (e) {
+      if (e.toString().contains('renew') || e.toString().contains('removed')) {
+        rethrow;
+      }
+    }
+  }
+
+  // Get logged-in member's profile
+  Future<Map<String, dynamic>> getMemberProfile() async {
+    final user = _client.auth.currentUser;
+    if (user == null) throw Exception('Not logged in');
+
+    final data = await _client
+        .from('members')
+        .select()
+        .eq('auth_id', user.id)
+        .single();
+    return data;
+  }
+
+  // ==========================================
+  // OWNER DASHBOARD METHODS
+  // ==========================================
+
+  Future<String> registerMember({
     required String name,
     required String phone,
     required String gender,
-    String? cnic,
     required String planType,
     required double amount,
     required String paymentMethod,
   }) async {
-    final memberCode = _generateMemberCode();
-    
-    DateTime now = DateTime.now();
+    DateTime startDate = DateTime.now();
     DateTime expiryDate;
+
     switch (planType) {
       case 'monthly':
-        expiryDate = DateTime(now.year, now.month + 1, now.day);
+        expiryDate = DateTime(
+          startDate.year,
+          startDate.month + 1,
+          startDate.day,
+        );
         break;
       case 'quarterly':
-        expiryDate = DateTime(now.year, now.month + 3, now.day);
+        expiryDate = DateTime(
+          startDate.year,
+          startDate.month + 3,
+          startDate.day,
+        );
         break;
       case 'half_yearly':
-        expiryDate = DateTime(now.year, now.month + 6, now.day);
+        expiryDate = DateTime(
+          startDate.year,
+          startDate.month + 6,
+          startDate.day,
+        );
         break;
       case 'yearly':
-        expiryDate = DateTime(now.year + 1, now.month, now.day);
+        expiryDate = DateTime(
+          startDate.year + 1,
+          startDate.month,
+          startDate.day,
+        );
         break;
       default:
-        expiryDate = DateTime(now.year, now.month + 1, now.day);
+        expiryDate = DateTime(
+          startDate.year,
+          startDate.month + 1,
+          startDate.day,
+        );
     }
 
-    // Insert into members
-    final memberResponse = await _client.from('members').insert({
-      'member_code': memberCode,
-      'name': name,
-      'phone': phone.isEmpty ? 'NONE_${DateTime.now().millisecondsSinceEpoch}' : phone,
-      'gender': gender,
-      'cnic': cnic,
-      'plan_type': planType,
-      'start_date': now.toIso8601String(),
-      'expiry_date': expiryDate.toIso8601String(),
-      'status': 'active',
-      'user_id': _userId,
-    }).select().single();
+    final memberCode = await _client.rpc('generate_unique_code') as String;
+
+    final memberResponse = await _client
+        .from('members')
+        .insert({
+          'member_code': memberCode,
+          'name': name,
+          'phone': phone.isEmpty ? null : phone,
+          'gender': gender,
+          'plan_type': planType,
+          'start_date': startDate.toIso8601String(),
+          'expiry_date': expiryDate.toIso8601String(),
+          'status': 'active',
+          'user_id': _userId,
+        })
+        .select()
+        .single();
 
     final memberId = memberResponse['id'];
 
-    // Insert into payments
     await _client.from('payments').insert({
       'member_id': memberId,
       'amount': amount,
       'method': paymentMethod,
       'plan_type': planType,
-      'payment_date': now.toUtc().toIso8601String(),
+      'payment_date': DateTime.now().toUtc().toIso8601String(),
       'user_id': _userId,
     });
 
-    return {
-      'member_code': memberCode,
-      'expiry_date': expiryDate,
-      'member_id': memberId,
-    };
+    return memberCode;
   }
 
-  // Check-in a member by QR / Code
-  Future<Map<String, dynamic>?> checkInMember(String memberCode) async {
-    final memberList = await _client.from('members').select().eq('member_code', memberCode).eq('user_id', _userId!);
-    
-    if (memberList.isEmpty) return null; // Member not found
-    
-    final member = Map<String, dynamic>.from(memberList.first);
+  Future<String> registerStaff({
+    required String name,
+    required String phone,
+  }) async {
+    final staffCode = await _client.rpc('generate_unique_code') as String;
+
+    await _client.from('staff').insert({
+      'user_id': _client.auth.currentUser!.id,
+      'staff_code': staffCode,
+      'name': name,
+      'phone': phone,
+      'role': 'staff',
+    });
+
+    return staffCode;
+  }
+
+  Future<Map<String, dynamic>> checkInMember(String memberCode) async {
+    final memberList = await _client
+        .from('members')
+        .select()
+        .eq('member_code', memberCode);
+
+    if (memberList.isEmpty) {
+      throw Exception('Invalid QR Code: Member not found.');
+    }
+    final member = memberList.first;
     final memberId = member['id'];
-    
-    // Check if expired
-    final expiry = DateTime.parse(member['expiry_date']);
-    if (expiry.isBefore(DateTime.now())) {
-      member['is_expired'] = true;
-      // update status to expired if not already
-      if (member['status'] != 'expired') {
-        await _client.from('members').update({'status': 'expired'}).eq('id', memberId).eq('user_id', _userId!);
+
+    final expiryDate = DateTime.parse(member['expiry_date']);
+    if (DateTime.now().isAfter(expiryDate.add(const Duration(days: 1)))) {
+      throw Exception(
+        'Membership expired on ${expiryDate.toLocal().toString().split(' ')[0]}',
+      );
+    }
+
+    final now = DateTime.now();
+    final todayStr =
+        "${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}";
+    final today = DateTime(now.year, now.month, now.day);
+
+    final startOfDay = today.toUtc().toIso8601String();
+
+    final attendanceLogs = await _client
+        .from('attendance')
+        .select()
+        .eq('member_id', memberId)
+        .gte('check_in_time', startOfDay);
+
+    if (attendanceLogs.isNotEmpty) {
+      throw Exception('Member already checked in today!');
+    }
+
+    await _client.from('attendance').insert({
+      'member_id': memberId,
+      'slot_type': member['gender'] == 'female' ? 'ladies' : 'general',
+      'user_id': member['user_id'],
+    });
+
+    // --- Streak Update Logic ---
+    int currentStreak = member['current_streak'] ?? 0;
+    int longestStreak = member['longest_streak'] ?? 0;
+    String? lastCheckInDateStr = member['last_check_in_date'];
+
+    if (lastCheckInDateStr != null) {
+      final lastCheckIn = DateTime.parse(lastCheckInDateStr);
+      final difference = today.difference(lastCheckIn).inDays;
+
+      if (difference == 1) {
+        currentStreak += 1;
+      } else if (difference > 1) {
+        currentStreak = 1;
       }
     } else {
-      member['is_expired'] = false;
+      currentStreak = 1;
     }
 
-    // Check if already checked in today
-    final today = DateTime.now();
-    final startOfDay = DateTime(today.year, today.month, today.day).toUtc().toIso8601String();
-    
-    final todaysCheckIns = await _client
-        .from('attendance')
-        .select()
-        .eq('member_id', memberId)
-        .gte('check_in_time', startOfDay)
-        .eq('user_id', _userId!);
-        
-    if (todaysCheckIns.isNotEmpty) {
-      member['already_checked_in'] = true;
-      member['check_in_time'] = todaysCheckIns.first['check_in_time'];
-    } else {
-      member['already_checked_in'] = false;
-      // Log check-in
-      await _client.from('attendance').insert({
-        'member_id': memberId,
-        'user_id': _userId,
-        'slot_type': 'general',
-      });
-      member['check_in_time'] = DateTime.now().toUtc().toIso8601String();
+    if (currentStreak > longestStreak) {
+      longestStreak = currentStreak;
     }
-    
-    // Get total checkins
-    final allAttendance = await _client
-        .from('attendance')
-        .select()
-        .eq('member_id', memberId)
-        .gte('check_in_time', member['start_date'])
-        .eq('user_id', _userId!);
-    
-    member['check_in_count'] = allAttendance.length;
-    
-    return member;
+
+    // Persist new streak data
+    await _client
+        .from('members')
+        .update({
+          'current_streak': currentStreak,
+          'longest_streak': longestStreak,
+          'last_check_in_date': todayStr,
+        })
+        .eq('id', memberId);
+
+    final updatedMember = Map<String, dynamic>.from(member);
+    updatedMember['current_streak'] = currentStreak;
+    updatedMember['longest_streak'] = longestStreak;
+    updatedMember['last_check_in_date'] = todayStr;
+
+    return updatedMember;
   }
 
-  // Delete a member
   Future<void> deleteMember(String memberId) async {
-    await _client.from('members').delete().eq('id', memberId).eq('user_id', _userId!);
+    await _client.from('members').delete().eq('id', memberId);
   }
 
   Future<List<Map<String, dynamic>>> getMembers() async {
-    return await _client.from('members').select().eq('user_id', _userId!).order('created_at', ascending: false);
+    return await _client
+        .from('members')
+        .select()
+        .order('created_at', ascending: false);
   }
 
-  // Get Dashboard Stats
   Future<Map<String, dynamic>> getDashboardStats() async {
     final now = DateTime.now();
-    final startOfDay = DateTime(now.year, now.month, now.day).toUtc().toIso8601String();
-    final startOfMonth = DateTime(now.year, now.month, 1).toUtc().toIso8601String();
+    final startOfDay = DateTime(
+      now.year,
+      now.month,
+      now.day,
+    ).toUtc().toIso8601String();
+    final startOfMonth = DateTime(
+      now.year,
+      now.month,
+      1,
+    ).toUtc().toIso8601String();
 
-    final allMembers = await _client.from('members').select('id, status, plan_type').eq('user_id', _userId!);
+    final allMembers = await _client
+        .from('members')
+        .select('id, status, plan_type');
     int totalActive = 0;
     int totalExpired = 0;
     Map<String, int> planDistribution = {
@@ -172,19 +404,22 @@ class SupabaseService {
       }
     }
 
-    // Check-ins Today
-    final checkInsList = await _client.from('attendance').select('id').gte('check_in_time', startOfDay).eq('user_id', _userId!);
+    final checkInsList = await _client
+        .from('attendance')
+        .select('id')
+        .gte('check_in_time', startOfDay);
     final checkInsToday = checkInsList.length;
 
-    // Revenue this month (bucketed by week)
-    final paymentsRes = await _client.from('payments').select('amount, payment_date').gte('payment_date', startOfMonth).eq('user_id', _userId!);
+    final paymentsRes = await _client
+        .from('payments')
+        .select('amount, payment_date')
+        .gte('payment_date', startOfMonth);
     double totalRevenue = 0;
     List<double> weeklyRevenue = [0.0, 0.0, 0.0, 0.0];
 
     for (var payment in paymentsRes) {
       final amount = (payment['amount'] ?? 0) as num;
       totalRevenue += amount;
-
       if (payment['payment_date'] != null) {
         final date = DateTime.parse(payment['payment_date']).toLocal();
         if (date.day <= 7) {
@@ -199,9 +434,9 @@ class SupabaseService {
       }
     }
 
-    int maxCapacity = totalActive == 0 ? 150 : totalActive; 
+    int maxCapacity = totalActive == 0 ? 150 : totalActive;
     double targetRevenue = 20000.0;
-    
+
     double renewalsPercent = 0.0;
     if (allMembers.isNotEmpty) {
       renewalsPercent = (totalActive / allMembers.length) * 100;
@@ -221,7 +456,6 @@ class SupabaseService {
     };
   }
 
-  // Renew a member
   Future<void> renewMember({
     required String memberId,
     required String currentExpiryIso,
@@ -231,33 +465,55 @@ class SupabaseService {
   }) async {
     DateTime now = DateTime.now();
     DateTime currentExpiry = DateTime.parse(currentExpiryIso);
-    
     DateTime startDate = currentExpiry.isBefore(now) ? now : currentExpiry;
     DateTime newExpiry;
-    
+
     switch (planType) {
       case 'monthly':
-        newExpiry = DateTime(startDate.year, startDate.month + 1, startDate.day);
+        newExpiry = DateTime(
+          startDate.year,
+          startDate.month + 1,
+          startDate.day,
+        );
         break;
       case 'quarterly':
-        newExpiry = DateTime(startDate.year, startDate.month + 3, startDate.day);
+        newExpiry = DateTime(
+          startDate.year,
+          startDate.month + 3,
+          startDate.day,
+        );
         break;
       case 'half_yearly':
-        newExpiry = DateTime(startDate.year, startDate.month + 6, startDate.day);
+        newExpiry = DateTime(
+          startDate.year,
+          startDate.month + 6,
+          startDate.day,
+        );
         break;
       case 'yearly':
-        newExpiry = DateTime(startDate.year + 1, startDate.month, startDate.day);
+        newExpiry = DateTime(
+          startDate.year + 1,
+          startDate.month,
+          startDate.day,
+        );
         break;
       default:
-        newExpiry = DateTime(startDate.year, startDate.month + 1, startDate.day);
+        newExpiry = DateTime(
+          startDate.year,
+          startDate.month + 1,
+          startDate.day,
+        );
     }
 
-    await _client.from('members').update({
-      'plan_type': planType,
-      'expiry_date': newExpiry.toIso8601String(),
-      'status': 'active',
-      'start_date': startDate.toIso8601String(),
-    }).eq('id', memberId).eq('user_id', _userId!);
+    await _client
+        .from('members')
+        .update({
+          'plan_type': planType,
+          'expiry_date': newExpiry.toIso8601String(),
+          'status': 'active',
+          'start_date': startDate.toIso8601String(),
+        })
+        .eq('id', memberId);
 
     await _client.from('payments').insert({
       'member_id': memberId,
@@ -269,35 +525,50 @@ class SupabaseService {
     });
   }
 
-  // Fetch weekly check-ins for the graph
   Future<List<int>> getWeeklyCheckins() async {
     final now = DateTime.now();
     final List<int> dailyCounts = List.filled(7, 0);
-    
-    final sevenDaysAgo = DateTime(now.year, now.month, now.day).subtract(const Duration(days: 6)).toUtc().toIso8601String();
-    
-    final attendance = await _client.from('attendance')
+    final sevenDaysAgo = DateTime(
+      now.year,
+      now.month,
+      now.day,
+    ).subtract(const Duration(days: 6)).toUtc().toIso8601String();
+
+    final attendance = await _client
+        .from('attendance')
         .select('check_in_time')
-        .gte('check_in_time', sevenDaysAgo)
-        .eq('user_id', _userId!);
-        
+        .gte('check_in_time', sevenDaysAgo);
+
     for (var record in attendance) {
       final dateStr = record['check_in_time'] as String;
       final date = DateTime.parse(dateStr).toLocal();
-      final difference = DateTime(now.year, now.month, now.day).difference(DateTime(date.year, date.month, date.day)).inDays;
+      final difference = DateTime(
+        now.year,
+        now.month,
+        now.day,
+      ).difference(DateTime(date.year, date.month, date.day)).inDays;
       if (difference >= 0 && difference < 7) {
         dailyCounts[6 - difference]++;
       }
     }
     return dailyCounts;
   }
-  
-  // --- Slots & Bookings ---
+
+  // ==========================================
+  // SLOTS & BOOKINGS (Owner & Member logic)
+  // ==========================================
+
   Future<List<Map<String, dynamic>>> getSlots(DateTime date) async {
-    final dateStr = "${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}";
-    final slotsRes = await _client.from('slots').select().eq('user_id', _userId!).order('start_time');
-    final bookingsRes = await _client.from('slot_bookings').select('slot_id').eq('booking_date', dateStr).eq('user_id', _userId!);
-    
+    final dateStr =
+        "${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}";
+    // We don't filter by eq('user_id', _userId!) here because RLS handles it.
+    // RLS: Owner sees own, Member sees gym's slots.
+    final slotsRes = await _client.from('slots').select().order('start_time');
+    final bookingsRes = await _client
+        .from('slot_bookings')
+        .select('slot_id')
+        .eq('booking_date', dateStr);
+
     final counts = <String, int>{};
     for (var b in bookingsRes) {
       final sId = b['slot_id'] as String;
@@ -314,15 +585,18 @@ class SupabaseService {
     return result;
   }
 
-  Future<List<Map<String, dynamic>>> getSlotBookingsDetails(String slotId, DateTime date) async {
-    final dateStr = "${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}";
+  Future<List<Map<String, dynamic>>> getSlotBookingsDetails(
+    String slotId,
+    DateTime date,
+  ) async {
+    final dateStr =
+        "${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}";
     final res = await _client
         .from('slot_bookings')
         .select('id, members (id, name, phone, member_code, plan_type)')
         .eq('slot_id', slotId)
-        .eq('booking_date', dateStr)
-        .eq('user_id', _userId!);
-        
+        .eq('booking_date', dateStr);
+
     return List<Map<String, dynamic>>.from(res);
   }
 
@@ -332,135 +606,245 @@ class SupabaseService {
   }
 
   Future<void> updateSlot(String slotId, Map<String, dynamic> slotData) async {
-    await _client.from('slots').update(slotData).eq('id', slotId).eq('user_id', _userId!);
+    await _client.from('slots').update(slotData).eq('id', slotId);
   }
 
   Future<void> deleteSlot(String slotId) async {
-    await _client.from('slots').delete().eq('id', slotId).eq('user_id', _userId!);
+    await _client.from('slots').delete().eq('id', slotId);
   }
 
   Future<void> addBooking(String slotId, String memberId, DateTime date) async {
-    final dateStr = "${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}";
-    
-    final existing = await _client.from('slot_bookings').select().eq('slot_id', slotId).eq('member_id', memberId).eq('booking_date', dateStr).eq('user_id', _userId!);
-    if (existing.isNotEmpty) throw Exception('Member already booked in this slot');
-
-    final slotData = await _client.from('slots').select('capacity').eq('id', slotId).single();
-    final capacity = slotData['capacity'] ?? 20;
-
-    final bookings = await _client.from('slot_bookings').select('id').eq('slot_id', slotId).eq('booking_date', dateStr).eq('user_id', _userId!);
-    if (bookings.length >= capacity) throw Exception('Slot is full');
-
-    await _client.from('slot_bookings').insert({
-      'slot_id': slotId,
-      'member_id': memberId,
-      'booking_date': dateStr,
-      'user_id': _userId,
-    });
+    final dateStr =
+        "${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}";
+    try {
+      await _client.rpc(
+        'book_slot',
+        params: {
+          'p_slot_id': slotId,
+          'p_member_id': memberId,
+          'p_booking_date': dateStr,
+        },
+      );
+    } catch (e) {
+      final errorMsg = e.toString().toLowerCase();
+      if (errorMsg.contains('already booked')) {
+        throw Exception('Member already booked in this slot');
+      } else if (errorMsg.contains('slot full')) {
+        throw Exception('Slot is full');
+      } else {
+        throw Exception('Booking failed: $e');
+      }
+    }
   }
 
   Future<void> removeBooking(String bookingId) async {
-    await _client.from('slot_bookings').delete().eq('id', bookingId).eq('user_id', _userId!);
+    await _client.from('slot_bookings').delete().eq('id', bookingId);
   }
 
   // ==========================================
-  // MEMBER AUTHENTICATION & DASHBOARD METHODS
+  // MUSIC REQUESTS
   // ==========================================
 
-  // Check if current user is an owner or member
-  Future<String> getUserRole() async {
+  Future<void> suggestSong(
+    String songTitle,
+    String? artist,
+    String gymId,
+  ) async {
+    final title = songTitle.trim();
+    if (title.isEmpty) throw Exception('Song title is required.');
+
+    if (ContentFilter.containsBlockedWord(title) ||
+        (artist != null && ContentFilter.containsBlockedWord(artist))) {
+      throw Exception('Request contains inappropriate content.');
+    }
+
     final user = _client.auth.currentUser;
-    if (user == null) return 'none';
-    
-    // Check metadata first (fast and reliable immediately after signup)
-    if (user.userMetadata != null && user.userMetadata!['role'] == 'member') {
-      return 'member';
+    if (user == null) throw Exception('Not authenticated.');
+
+    final memberRes = await _client
+        .from('members')
+        .select('id, user_id')
+        .eq('auth_id', user.id)
+        .limit(1);
+    if (memberRes.isEmpty) throw Exception('Member profile not found.');
+    final memberId = memberRes.first['id'];
+
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final startOfDay = today.toUtc().toIso8601String();
+
+    // Check if user has already suggested 2 songs today
+    final mySuggestions = await _client
+        .from('music_requests')
+        .select('id')
+        .eq('member_id', memberId)
+        .gte('created_at', startOfDay);
+
+    if (mySuggestions.length >= 2) {
+      throw Exception('You can only suggest up to 2 songs per day.');
     }
-    
-    try {
-      // Fallback: Check if this auth user is a member in DB
-      final memberCheck = await _client.from('members').select('id').eq('auth_id', user.id).maybeSingle();
-      if (memberCheck != null) {
-        return 'member';
+
+    // Check for duplicate title today in the same gym (case-insensitive)
+    final existingRequests = await _client
+        .from('music_requests')
+        .select('id, song_title')
+        .eq('user_id', gymId)
+        .gte('created_at', startOfDay);
+
+    String? duplicateId;
+    for (final req in existingRequests) {
+      if (req['song_title'].toString().toLowerCase() == title.toLowerCase()) {
+        duplicateId = req['id'];
+        break;
       }
-    } catch (e) {
-      print('getUserRole error: $e');
     }
-    return 'owner';
+
+    if (duplicateId != null) {
+      // It exists, auto-vote instead of duplicating
+      try {
+        await voteSong(duplicateId, memberId: memberId);
+      } catch (e) {
+        // Might already be voted by them, that's fine
+      }
+      return;
+    }
+
+    // Insert new request
+    await _client.from('music_requests').insert({
+      'user_id': gymId,
+      'member_id': memberId,
+      'song_title': title,
+      'artist': artist?.trim(),
+      'status': 'pending',
+      'vote_count': 1,
+    });
   }
 
-  // Member signs up / claims account
-  Future<void> claimMemberAccount(String memberCode, String password) async {
-    final email = "$memberCode@member.profitness.com";
-    
-    // 1. Sign up as a new auth user with member metadata
-    try {
-      final res = await _client.auth.signUp(
-        email: email,
-        password: password,
-        data: {'role': 'member'},
-      );
-      
-      if (res.user == null) {
-        throw Exception('Failed to create account.');
-      }
-    } on AuthException catch (e) {
-      if (e.message.toLowerCase().contains('already registered') || e.code == 'user_already_exists') {
-        throw Exception('This account is already set up. Please go back and use the LOGIN button.');
-      }
-      rethrow;
-    }
+  Future<List<Map<String, dynamic>>> getTodaysSuggestions(String gymId) async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final startOfDay = today.toUtc().toIso8601String();
 
-    // 2. Call RPC to link this new auth user to the member record
-    try {
-      await _client.rpc('claim_member_account', params: {'p_member_code': memberCode});
-    } catch (e) {
-      // If linking fails, we should probably delete the auth user or warn them.
-      throw Exception('Could not link account. Make sure the registration number is correct and not already claimed. ($e)');
-    }
+    final requests = await _client
+        .from('music_requests')
+        .select()
+        .eq('user_id', gymId)
+        .inFilter('status', ['pending', 'approved', 'played'])
+        .gte('created_at', startOfDay)
+        .order('vote_count', ascending: false);
+
+    // We also need to know if the current user voted on each.
+    final user = _client.auth.currentUser;
+    if (user == null) return requests;
+
+    final memberRes = await _client
+        .from('members')
+        .select('id')
+        .eq('auth_id', user.id)
+        .limit(1);
+    if (memberRes.isEmpty) return requests;
+    final memberId = memberRes.first['id'];
+
+    final myVotes = await _client
+        .from('music_votes')
+        .select('request_id')
+        .eq('member_id', memberId)
+        .gte('created_at', startOfDay);
+
+    final votedRequestIds = myVotes.map((v) => v['request_id']).toSet();
+
+    return requests.map((req) {
+      final map = Map<String, dynamic>.from(req);
+      map['has_voted'] = votedRequestIds.contains(req['id']);
+      return map;
+    }).toList();
   }
 
-  // Member login
-  Future<void> loginMember(String memberCode, String password) async {
-    final email = "$memberCode@member.profitness.com";
-    final res = await _client.auth.signInWithPassword(
-      email: email,
-      password: password,
+  Future<void> voteSong(String requestId, {String? memberId}) async {
+    if (memberId == null) {
+      final user = _client.auth.currentUser;
+      if (user == null) throw Exception('Not authenticated.');
+      final memberRes = await _client
+          .from('members')
+          .select('id')
+          .eq('auth_id', user.id)
+          .limit(1);
+      if (memberRes.isEmpty) throw Exception('Member profile not found.');
+      memberId = memberRes.first['id'] as String;
+    }
+    await _client.rpc(
+      'vote_song',
+      params: {'p_request_id': requestId, 'p_member_id': memberId},
     );
-    
-    if (res.user != null) {
-      final memberCheck = await _client.from('members').select('expiry_date').eq('auth_id', res.user!.id).maybeSingle();
-      
-      if (memberCheck == null) {
-        await _client.auth.signOut();
-        throw Exception('Your account has been removed. Please contact the gym owner.');
-      }
-      
-      final expiryStr = memberCheck['expiry_date'];
-      if (expiryStr != null) {
-        final expiry = DateTime.tryParse(expiryStr.toString());
-        if (expiry != null) {
-          final now = DateTime.now();
-          final today = DateTime(now.year, now.month, now.day);
-          final expiryDate = DateTime(expiry.year, expiry.month, expiry.day);
-          
-          if (expiryDate.isBefore(today)) {
-            await _client.auth.signOut();
-            throw Exception('Please renew your membership and then login.');
-          }
-        }
-      }
-    }
   }
 
-  // Get logged-in member's profile
-  Future<Map<String, dynamic>> getMemberProfile() async {
-    final uid = _userId;
-    if (uid == null) throw Exception('Not logged in');
-    
-    final data = await _client.from('members').select().eq('auth_id', uid).single();
-    return data;
+  Future<void> unvoteSong(String requestId) async {
+    final user = _client.auth.currentUser;
+    if (user == null) throw Exception('Not authenticated.');
+    final memberRes = await _client
+        .from('members')
+        .select('id')
+        .eq('auth_id', user.id)
+        .limit(1);
+    if (memberRes.isEmpty) throw Exception('Member profile not found.');
+    final memberId = memberRes.first['id'];
+
+    await _client.rpc(
+      'unvote_song',
+      params: {'p_request_id': requestId, 'p_member_id': memberId},
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> getMusicQueueForStaff() async {
+    if (_userId == null) throw Exception('Not authenticated as staff/owner.');
+
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final startOfDay = today.toUtc().toIso8601String();
+
+    return await _client
+        .from('music_requests')
+        .select('*, members(name, member_code)')
+        .eq('user_id', _userId!)
+        .gte('created_at', startOfDay)
+        .order('status', ascending: true) // To show pending/approved first
+        .order('vote_count', ascending: false);
+  }
+
+  Future<void> updateRequestStatus(String requestId, String status) async {
+    if (_userId == null) throw Exception('Not authenticated.');
+    final data = <String, dynamic>{'status': status};
+    if (status == 'played') {
+      data['played_at'] = DateTime.now().toUtc().toIso8601String();
+    }
+    await _client.from('music_requests').update(data).eq('id', requestId);
+  }
+
+  Future<Map<String, dynamic>?> getNowPlaying(String gymId) async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final startOfDay = today.toUtc().toIso8601String();
+
+    final res = await _client
+        .from('music_requests')
+        .select()
+        .eq('user_id', gymId)
+        .eq('status', 'played')
+        .gte('created_at', startOfDay)
+        .order('played_at', ascending: false)
+        .limit(1);
+
+    return res.isNotEmpty ? res.first : null;
   }
 }
 
 final supabaseService = SupabaseService();
+
+String? badgeForStreak(int streak) {
+  if (streak >= 60) return 'Legend 👑';
+  if (streak >= 30) return 'Unstoppable ⚡';
+  if (streak >= 15) return 'Iron Habit 🏆';
+  if (streak >= 7) return 'Consistency Builder 💪';
+  if (streak >= 3) return 'Getting Started 🔥';
+  return null;
+}

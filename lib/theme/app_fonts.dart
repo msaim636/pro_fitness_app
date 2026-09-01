@@ -2,7 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 class AppFonts {
-  static TextStyle heading({double? fontSize, Color? color, FontWeight? fontWeight, double? letterSpacing}) {
+  static TextStyle heading({
+    double? fontSize,
+    Color? color,
+    FontWeight? fontWeight,
+    double? letterSpacing,
+  }) {
     return GoogleFonts.bebasNeue(
       fontSize: fontSize,
       color: color,
@@ -11,7 +16,11 @@ class AppFonts {
     );
   }
 
-  static TextStyle stat({double? fontSize, Color? color, FontWeight? fontWeight}) {
+  static TextStyle stat({
+    double? fontSize,
+    Color? color,
+    FontWeight? fontWeight,
+  }) {
     return GoogleFonts.barlowCondensed(
       fontSize: fontSize,
       color: color,
@@ -28,7 +37,11 @@ class AppFonts {
     );
   }
 
-  static TextStyle normal({double? fontSize, Color? color, FontWeight? fontWeight}) {
+  static TextStyle normal({
+    double? fontSize,
+    Color? color,
+    FontWeight? fontWeight,
+  }) {
     return GoogleFonts.inter(
       fontSize: fontSize,
       color: color,

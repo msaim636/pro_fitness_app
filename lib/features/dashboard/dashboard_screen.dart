@@ -4,6 +4,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
+
 import '../../widgets/skeleton.dart';
 import '../../services/supabase_service.dart';
 import '../members/members_screen.dart';
@@ -20,9 +21,9 @@ class DashboardScreen extends StatefulWidget {
 
 class DashboardScreenState extends State<DashboardScreen> {
   int _currentIndex = 0;
-  
+
   final GlobalKey<HomeViewState> _homeKey = GlobalKey();
-  
+
   void goToHome() {
     setState(() {
       _currentIndex = 0;
@@ -38,7 +39,10 @@ class DashboardScreenState extends State<DashboardScreen> {
         child: IndexedStack(
           index: _currentIndex,
           children: [
-            HomeView(key: _homeKey, onNavigateToMembers: () => setState(() => _currentIndex = 1)),
+            HomeView(
+              key: _homeKey,
+              onNavigateToMembers: () => setState(() => _currentIndex = 1),
+            ),
             const MembersScreen(),
             const CheckInScreen(),
             const SlotsScreen(),
@@ -54,7 +58,9 @@ class DashboardScreenState extends State<DashboardScreen> {
       padding: const EdgeInsets.only(bottom: 24, top: 12),
       decoration: BoxDecoration(
         color: const Color(0xFF1C1C1E),
-        border: Border(top: BorderSide(color: Colors.white.withValues(alpha: 0.05))),
+        border: Border(
+          top: BorderSide(color: Colors.white.withValues(alpha: 0.05)),
+        ),
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -62,16 +68,28 @@ class DashboardScreenState extends State<DashboardScreen> {
           _navItem(0, CupertinoIcons.house_fill, CupertinoIcons.house, 'Home'),
           _navItem(1, Icons.people, Icons.people_outline, 'Members'),
           _scanButton(),
-          _navItem(3, Icons.calendar_month, Icons.calendar_today_outlined, 'Slots'),
+          _navItem(
+            3,
+            Icons.calendar_month,
+            Icons.calendar_today_outlined,
+            'Slots',
+          ),
         ],
       ),
     );
   }
 
-  Widget _navItem(int index, IconData selectedIcon, IconData unselectedIcon, String label) {
+  Widget _navItem(
+    int index,
+    IconData selectedIcon,
+    IconData unselectedIcon,
+    String label,
+  ) {
     final isSelected = _currentIndex == index;
-    final color = isSelected ? const Color(0xFFFF5722) : const Color(0xFF8E8E93);
-    
+    final color = isSelected
+        ? const Color(0xFFFF5722)
+        : const Color(0xFF8E8E93);
+
     return GestureDetector(
       onTap: () {
         setState(() {
@@ -84,26 +102,43 @@ class DashboardScreenState extends State<DashboardScreen> {
         children: [
           if (index == 0)
             Image.asset(
-              isSelected ? 'assets/icons/home_active.png' : 'assets/icons/home_inactive.png',
+              isSelected
+                  ? 'assets/icons/home_active.png'
+                  : 'assets/icons/home_inactive.png',
               width: 24,
               height: 24,
             )
           else if (index == 1)
             Image.asset(
-              isSelected ? 'assets/icons/members_active.png' : 'assets/icons/members_inactive.png',
+              isSelected
+                  ? 'assets/icons/members_active.png'
+                  : 'assets/icons/members_inactive.png',
               width: 24,
               height: 24,
             )
           else if (index == 3)
             Image.asset(
-              isSelected ? 'assets/icons/slots_active.png' : 'assets/icons/slots_inactive.png',
+              isSelected
+                  ? 'assets/icons/slots_active.png'
+                  : 'assets/icons/slots_inactive.png',
               width: 24,
               height: 24,
             )
           else
-            Icon(isSelected ? selectedIcon : unselectedIcon, color: color, size: 24),
+            Icon(
+              isSelected ? selectedIcon : unselectedIcon,
+              color: color,
+              size: 24,
+            ),
           const SizedBox(height: 4),
-          Text(label, style: GoogleFonts.inter(color: isSelected ? const Color(0xFFFF5722) : Colors.white, fontSize: 10, fontWeight: FontWeight.w600)),
+          Text(
+            label,
+            style: GoogleFonts.inter(
+              color: isSelected ? const Color(0xFFFF5722) : Colors.white,
+              fontSize: 10,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
         ],
       ),
     );
@@ -161,8 +196,12 @@ class HomeViewState extends State<HomeView> {
 
   Future<void> loadData() async {
     try {
-      final stats = await supabaseService.getDashboardStats().timeout(const Duration(seconds: 10));
-      final weekly = await supabaseService.getWeeklyCheckins().timeout(const Duration(seconds: 10));
+      final stats = await supabaseService.getDashboardStats().timeout(
+        const Duration(seconds: 10),
+      );
+      final weekly = await supabaseService.getWeeklyCheckins().timeout(
+        const Duration(seconds: 10),
+      );
       if (mounted) {
         setState(() {
           _stats = stats;
@@ -171,7 +210,10 @@ class HomeViewState extends State<HomeView> {
         });
       }
     } catch (e) {
-      if (mounted) { debugPrint('Dashboard Load Error: '); setState(() => _isLoading = false); }
+      if (mounted) {
+        debugPrint('Dashboard Load Error: ');
+        setState(() => _isLoading = false);
+      }
     }
   }
 
@@ -200,8 +242,12 @@ class HomeViewState extends State<HomeView> {
   }
 
   Widget _buildHeader() {
-    final fullName = Supabase.instance.client.auth.currentUser?.userMetadata?['full_name'] as String?;
-    final firstName = fullName != null && fullName.isNotEmpty ? fullName.split(' ').first : 'Admin';
+    final fullName =
+        Supabase.instance.client.auth.currentUser?.userMetadata?['full_name']
+            as String?;
+    final firstName = fullName != null && fullName.isNotEmpty
+        ? fullName.split(' ').first
+        : 'Admin';
     final firstLetter = firstName.isNotEmpty ? firstName[0].toUpperCase() : 'A';
 
     return Row(
@@ -219,13 +265,20 @@ class HomeViewState extends State<HomeView> {
                   shape: BoxShape.circle,
                   border: Border.all(color: const Color(0xFFFF5722), width: 2),
                   boxShadow: [
-                    BoxShadow(color: const Color(0xFFFF5722).withValues(alpha: 0.2), blurRadius: 12, spreadRadius: 2)
+                    BoxShadow(
+                      color: const Color(0xFFFF5722).withValues(alpha: 0.2),
+                      blurRadius: 12,
+                      spreadRadius: 2,
+                    ),
                   ],
                 ),
                 child: Center(
                   child: Text(
                     firstLetter,
-                    style: GoogleFonts.bebasNeue(color: Colors.white, fontSize: 28),
+                    style: GoogleFonts.bebasNeue(
+                      color: Colors.white,
+                      fontSize: 28,
+                    ),
                   ),
                 ),
               ),
@@ -234,44 +287,50 @@ class HomeViewState extends State<HomeView> {
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('WELCOME BACK,', style: GoogleFonts.inter(color: const Color(0xFFFF5722), fontSize: 12, fontWeight: FontWeight.bold, letterSpacing: 1.0)),
+                Text(
+                  'WELCOME BACK,',
+                  style: GoogleFonts.inter(
+                    color: const Color(0xFFFF5722),
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                    letterSpacing: 1.0,
+                  ),
+                ),
                 const SizedBox(height: 2),
                 Text(
                   firstName.toUpperCase(),
-                  style: GoogleFonts.bebasNeue(color: Colors.white, fontSize: 26, letterSpacing: 1.0),
-                ),
-              ],
-            )
-          ],
-        ),
-        Container(
-          width: 48,
-          height: 48,
-          decoration: BoxDecoration(
-            color: const Color(0xFF1C1C1E),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
-          ),
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              const Icon(CupertinoIcons.bell, color: Colors.white, size: 24),
-              Positioned(
-                top: 12,
-                right: 12,
-                child: Container(
-                  width: 10,
-                  height: 10,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFF5722),
-                    shape: BoxShape.circle,
-                    border: Border.all(color: const Color(0xFF1C1C1E), width: 2),
+                  style: GoogleFonts.bebasNeue(
+                    color: Colors.white,
+                    fontSize: 26,
+                    letterSpacing: 1.0,
                   ),
                 ),
-              )
-            ],
+              ],
+            ),
+          ],
+        ),
+        ElevatedButton.icon(
+          style: ElevatedButton.styleFrom(
+            backgroundColor: const Color(0xFFFF5722),
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(30),
+            ),
           ),
-        )
+          onPressed: () async {
+            await Supabase.instance.client.auth.signOut();
+            if (mounted) context.go('/login');
+          },
+          icon: const Icon(Icons.logout, color: Colors.white, size: 20),
+          label: Text(
+            'LOGOUT',
+            style: GoogleFonts.bebasNeue(
+              color: Colors.white,
+              fontSize: 20,
+              letterSpacing: 1.0,
+            ),
+          ),
+        ),
       ],
     );
   }
@@ -279,14 +338,18 @@ class HomeViewState extends State<HomeView> {
   Widget _buildOverviewCard() {
     final int checkIns = _stats['check_ins_today'] ?? 0;
     // Capacity should be total active members, fallback to 1 to avoid division by zero
-    final int maxCapacity = (_stats['total_active'] != null && _stats['total_active'] > 0) ? _stats['total_active'] : 1;
+    final int maxCapacity =
+        (_stats['total_active'] != null && _stats['total_active'] > 0)
+        ? _stats['total_active']
+        : 1;
     final double checkInPercent = (checkIns / maxCapacity).clamp(0.0, 1.0);
-    
+
     // Revenue percent against target
     final double revenue = (_stats['revenue'] ?? 0).toDouble();
-    final double targetRevenue = (_stats['target_revenue'] ?? 500000).toDouble();
+    final double targetRevenue = (_stats['target_revenue'] ?? 500000)
+        .toDouble();
     final double revenuePercent = (revenue / targetRevenue).clamp(0.0, 1.0);
-    
+
     // Renewals percent
     final double renewalsPercent = (_stats['renewals_percent'] ?? 0.0) / 100.0;
 
@@ -302,10 +365,30 @@ class HomeViewState extends State<HomeView> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text('TODAY\'S OVERVIEW', style: GoogleFonts.bebasNeue(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold, letterSpacing: 1.2)),
+              Text(
+                'TODAY\'S OVERVIEW',
+                style: GoogleFonts.bebasNeue(
+                  color: Colors.white,
+                  fontSize: 22,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 1.2,
+                ),
+              ),
               GestureDetector(
-                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const AnalyticsScreen())),
-                child: Text('View', style: GoogleFonts.barlowCondensed(color: Color(0xFFFF5722), fontSize: 16, fontWeight: FontWeight.bold)),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => const AnalyticsScreen(),
+                  ),
+                ),
+                child: Text(
+                  'View',
+                  style: GoogleFonts.barlowCondensed(
+                    color: Color(0xFFFF5722),
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
               ),
             ],
           ),
@@ -313,17 +396,41 @@ class HomeViewState extends State<HomeView> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              _buildOverviewRing(checkInPercent, const Color(0xFFFF5722), '$checkIns', '/ $maxCapacity', 'Check-Ins'),
-              _buildOverviewRing(revenuePercent, const Color(0xFFA8E063), '${(revenuePercent * 100).toInt()}%', '', 'Revenue'),
-              _buildOverviewRing(renewalsPercent, const Color(0xFFFFD54F), '${(renewalsPercent * 100).toInt()}%', '', 'Renewals'),
+              _buildOverviewRing(
+                checkInPercent,
+                const Color(0xFFFF5722),
+                '$checkIns',
+                '/ $maxCapacity',
+                'Check-Ins',
+              ),
+              _buildOverviewRing(
+                revenuePercent,
+                const Color(0xFFA8E063),
+                '${(revenuePercent * 100).toInt()}%',
+                '',
+                'Revenue',
+              ),
+              _buildOverviewRing(
+                renewalsPercent,
+                const Color(0xFFFFD54F),
+                '${(renewalsPercent * 100).toInt()}%',
+                '',
+                'Renewals',
+              ),
             ],
-          )
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildOverviewRing(double percent, Color color, String bigText, String smallText, String label) {
+  Widget _buildOverviewRing(
+    double percent,
+    Color color,
+    String bigText,
+    String smallText,
+    String label,
+  ) {
     return TweenAnimationBuilder<double>(
       tween: Tween<double>(begin: 0, end: percent),
       duration: const Duration(milliseconds: 1500),
@@ -342,12 +449,19 @@ class HomeViewState extends State<HomeView> {
                     children: [
                       Text(
                         bigText,
-                        style: GoogleFonts.inter(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                        style: GoogleFonts.inter(
+                          color: Colors.white,
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                       if (smallText.isNotEmpty)
                         Text(
                           smallText,
-                          style: GoogleFonts.inter(color: Color(0xFF8E8E93), fontSize: 10),
+                          style: GoogleFonts.inter(
+                            color: Color(0xFF8E8E93),
+                            fontSize: 10,
+                          ),
                         ),
                     ],
                   ),
@@ -355,7 +469,14 @@ class HomeViewState extends State<HomeView> {
               ),
             ),
             const SizedBox(height: 12),
-            Text(label, style: GoogleFonts.inter(color: Color(0xFF8E8E93), fontSize: 12, fontWeight: FontWeight.w500)),
+            Text(
+              label,
+              style: GoogleFonts.inter(
+                color: Color(0xFF8E8E93),
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
           ],
         );
       },
@@ -375,8 +496,22 @@ class HomeViewState extends State<HomeView> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text('Weekly Check-ins', style: GoogleFonts.bebasNeue(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold)),
-              Text('This Week', style: GoogleFonts.inter(color: Color(0xFFFF5722), fontSize: 12, fontWeight: FontWeight.bold)),
+              Text(
+                'Weekly Check-ins',
+                style: GoogleFonts.bebasNeue(
+                  color: Colors.white,
+                  fontSize: 22,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              Text(
+                'This Week',
+                style: GoogleFonts.inter(
+                  color: Color(0xFFFF5722),
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 20),
@@ -425,66 +560,90 @@ class HomeViewState extends State<HomeView> {
           minY: 0,
           maxY: maxVal + (maxVal * 0.2),
           gridData: FlGridData(show: false),
-        titlesData: FlTitlesData(
-          show: true,
-          rightTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
-          topTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
-          leftTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
-          bottomTitles: AxisTitles(
-            sideTitles: SideTitles(
-              showTitles: true,
-              interval: 1,
-              reservedSize: 22,
-              getTitlesWidget: (value, meta) {
-                if (value.toInt() >= 0 && value.toInt() < _weeklyData.length) {
-                  final date = DateTime.now().subtract(Duration(days: 6 - value.toInt()));
-                  final days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-                  final dayStr = days[date.weekday - 1];
-                  return Padding(
-                    padding: const EdgeInsets.only(top: 8.0),
-                    child: Text(
-                      dayStr,
-                      style: GoogleFonts.inter(color: Color(0xFF8E8E93), fontSize: 10, fontWeight: FontWeight.bold),
-                    ),
-                  );
-                }
-                return const SizedBox();
-              },
-            ),
-          ),
-        ),
-        borderData: FlBorderData(show: false),
-        lineBarsData: [
-          LineChartBarData(
-            spots: spots,
-            isCurved: true,
-            preventCurveOverShooting: true,
-            color: const Color(0xFFFF5722),
-            barWidth: 4,
-            isStrokeCapRound: true,
-            dotData: FlDotData(show: true, getDotPainter: (spot, percent, barData, index) => FlDotCirclePainter(radius: 4, color: const Color(0xFFFF5722), strokeWidth: 2, strokeColor: const Color(0xFF1C1C1E))),
-            belowBarData: BarAreaData(
-              show: true,
-              gradient: LinearGradient(
-                colors: [
-                  const Color(0xFFFF5722).withValues(alpha: 0.3),
-                  const Color(0xFFFF5722).withValues(alpha: 0.0),
-                ],
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
+          titlesData: FlTitlesData(
+            show: true,
+            rightTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
+            topTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
+            leftTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
+            bottomTitles: AxisTitles(
+              sideTitles: SideTitles(
+                showTitles: true,
+                interval: 1,
+                reservedSize: 22,
+                getTitlesWidget: (value, meta) {
+                  if (value.toInt() >= 0 &&
+                      value.toInt() < _weeklyData.length) {
+                    final date = DateTime.now().subtract(
+                      Duration(days: 6 - value.toInt()),
+                    );
+                    final days = [
+                      'Mon',
+                      'Tue',
+                      'Wed',
+                      'Thu',
+                      'Fri',
+                      'Sat',
+                      'Sun',
+                    ];
+                    final dayStr = days[date.weekday - 1];
+                    return Padding(
+                      padding: const EdgeInsets.only(top: 8.0),
+                      child: Text(
+                        dayStr,
+                        style: GoogleFonts.inter(
+                          color: Color(0xFF8E8E93),
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    );
+                  }
+                  return const SizedBox();
+                },
               ),
             ),
           ),
-        ],
+          borderData: FlBorderData(show: false),
+          lineBarsData: [
+            LineChartBarData(
+              spots: spots,
+              isCurved: true,
+              preventCurveOverShooting: true,
+              color: const Color(0xFFFF5722),
+              barWidth: 4,
+              isStrokeCapRound: true,
+              dotData: FlDotData(
+                show: true,
+                getDotPainter: (spot, percent, barData, index) =>
+                    FlDotCirclePainter(
+                      radius: 4,
+                      color: const Color(0xFFFF5722),
+                      strokeWidth: 2,
+                      strokeColor: const Color(0xFF1C1C1E),
+                    ),
+              ),
+              belowBarData: BarAreaData(
+                show: true,
+                gradient: LinearGradient(
+                  colors: [
+                    const Color(0xFFFF5722).withValues(alpha: 0.3),
+                    const Color(0xFFFF5722).withValues(alpha: 0.0),
+                  ],
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                ),
+              ),
+            ),
+          ],
+        ),
+        duration: Duration.zero,
       ),
-      duration: Duration.zero,
-    ),
     );
   }
 
   Widget _buildTotalActiveCard() {
     final int totalActive = _stats['total_active'] ?? 0;
-    
+
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -494,7 +653,15 @@ class HomeViewState extends State<HomeView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('TOTAL ACTIVE', style: GoogleFonts.bebasNeue(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold, letterSpacing: 1.2)),
+          Text(
+            'TOTAL ACTIVE',
+            style: GoogleFonts.bebasNeue(
+              color: Colors.white,
+              fontSize: 22,
+              fontWeight: FontWeight.bold,
+              letterSpacing: 1.2,
+            ),
+          ),
           const SizedBox(height: 16),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -504,23 +671,47 @@ class HomeViewState extends State<HomeView> {
                 crossAxisAlignment: CrossAxisAlignment.baseline,
                 textBaseline: TextBaseline.alphabetic,
                 children: [
-                  Text('$totalActive', style: GoogleFonts.inter(color: Colors.white, fontSize: 36, fontWeight: FontWeight.bold)),
+                  Text(
+                    '$totalActive',
+                    style: GoogleFonts.inter(
+                      color: Colors.white,
+                      fontSize: 36,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
                   const SizedBox(width: 8),
-                  Text('members', style: GoogleFonts.inter(color: Color(0xFF8E8E93), fontSize: 14)),
+                  Text(
+                    'members',
+                    style: GoogleFonts.inter(
+                      color: Color(0xFF8E8E93),
+                      fontSize: 14,
+                    ),
+                  ),
                 ],
               ),
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFFFF5722),
                   foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 12,
+                  ),
                 ),
                 onPressed: widget.onNavigateToMembers,
-                child: Text('View Details', style: GoogleFonts.barlowCondensed(fontSize: 16, fontWeight: FontWeight.bold)),
-              )
+                child: Text(
+                  'View Details',
+                  style: GoogleFonts.barlowCondensed(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
             ],
-          )
+          ),
         ],
       ),
     );
@@ -581,7 +772,8 @@ class FadeSlideIn extends StatefulWidget {
   State<FadeSlideIn> createState() => _FadeSlideInState();
 }
 
-class _FadeSlideInState extends State<FadeSlideIn> with SingleTickerProviderStateMixin {
+class _FadeSlideInState extends State<FadeSlideIn>
+    with SingleTickerProviderStateMixin {
   late AnimationController _controller;
   late Animation<double> _fade;
   late Animation<Offset> _slide;
@@ -589,9 +781,18 @@ class _FadeSlideInState extends State<FadeSlideIn> with SingleTickerProviderStat
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(vsync: this, duration: const Duration(milliseconds: 600));
-    _fade = Tween<double>(begin: 0, end: 1).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOut));
-    _slide = Tween<Offset>(begin: const Offset(0, 0.2), end: Offset.zero).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic));
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 600),
+    );
+    _fade = Tween<double>(
+      begin: 0,
+      end: 1,
+    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOut));
+    _slide = Tween<Offset>(
+      begin: const Offset(0, 0.2),
+      end: Offset.zero,
+    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic));
 
     Future.delayed(Duration(milliseconds: widget.index * 150), () {
       if (mounted) _controller.forward();
@@ -608,10 +809,7 @@ class _FadeSlideInState extends State<FadeSlideIn> with SingleTickerProviderStat
   Widget build(BuildContext context) {
     return FadeTransition(
       opacity: _fade,
-      child: SlideTransition(
-        position: _slide,
-        child: widget.child,
-      ),
+      child: SlideTransition(position: _slide, child: widget.child),
     );
   }
 }

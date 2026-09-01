@@ -38,16 +38,16 @@ class _SlotsScreenState extends State<SlotsScreen> {
     try {
       final date = _getSelectedDate();
       final slots = await supabaseService.getSlots(date);
-      
+
       final isToday = _selectedDayIndex == 0;
       final now = DateTime.now();
-      
+
       final filteredSlots = slots.where((s) {
         if (!isToday) return true; // Show all for future dates
-        
+
         final endTimeStr = s['end_time'].toString();
         if (endTimeStr.length >= 5) {
-          final parts = endTimeStr.substring(0,5).split(':');
+          final parts = endTimeStr.substring(0, 5).split(':');
           if (parts.length == 2) {
             final h = int.tryParse(parts[0]) ?? 0;
             final m = int.tryParse(parts[1]) ?? 0;
@@ -68,7 +68,8 @@ class _SlotsScreenState extends State<SlotsScreen> {
     } catch (e) {
       if (mounted) {
         setState(() => _isLoading = false);
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Error: $e')));
       }
     }
   }
@@ -180,13 +181,24 @@ class _SlotsScreenState extends State<SlotsScreen> {
       text: isEdit ? slot['instructor_name'] : '',
     );
 
-    String start24 = isEdit ? (slot['start_time'].toString().length >= 5 ? slot['start_time'].toString().substring(0, 5) : '09:00') : '09:00';
-    String end24 = isEdit ? (slot['end_time'].toString().length >= 5 ? slot['end_time'].toString().substring(0, 5) : '10:00') : '10:00';
+    String start24 = isEdit
+        ? (slot['start_time'].toString().length >= 5
+              ? slot['start_time'].toString().substring(0, 5)
+              : '09:00')
+        : '09:00';
+    String end24 = isEdit
+        ? (slot['end_time'].toString().length >= 5
+              ? slot['end_time'].toString().substring(0, 5)
+              : '10:00')
+        : '10:00';
 
     String formatAMPM(String time24) {
       final parts = time24.split(':');
       if (parts.length != 2) return time24;
-      final time = TimeOfDay(hour: int.parse(parts[0]), minute: int.parse(parts[1]));
+      final time = TimeOfDay(
+        hour: int.parse(parts[0]),
+        minute: int.parse(parts[1]),
+      );
       final now = DateTime.now();
       final dt = DateTime(now.year, now.month, now.day, time.hour, time.minute);
       return DateFormat('hh:mm a').format(dt);
@@ -194,7 +206,9 @@ class _SlotsScreenState extends State<SlotsScreen> {
 
     final startCtrl = TextEditingController(text: formatAMPM(start24));
     final endCtrl = TextEditingController(text: formatAMPM(end24));
-    final capacityCtrl = TextEditingController(text: isEdit ? slot['capacity'].toString() : '20');
+    final capacityCtrl = TextEditingController(
+      text: isEdit ? slot['capacity'].toString() : '20',
+    );
 
     InputDecoration customDeco(String label, IconData icon) {
       return InputDecoration(
@@ -203,8 +217,14 @@ class _SlotsScreenState extends State<SlotsScreen> {
         prefixIcon: Icon(icon, color: Colors.white54, size: 20),
         filled: true,
         fillColor: Colors.white.withValues(alpha: 0.05),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: BorderSide.none,
+        ),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 20,
+          vertical: 16,
+        ),
       );
     }
 
@@ -215,7 +235,9 @@ class _SlotsScreenState extends State<SlotsScreen> {
           builder: (sbContext, setStateSB) {
             return Dialog(
               backgroundColor: cardColor,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(28),
+              ),
               child: Padding(
                 padding: const EdgeInsets.all(24.0),
                 child: SingleChildScrollView(
@@ -228,29 +250,46 @@ class _SlotsScreenState extends State<SlotsScreen> {
                         children: [
                           Text(
                             isEdit ? 'Edit Slot' : 'Create New Slot',
-                            style: GoogleFonts.bebasNeue(color: Colors.white, fontSize: 28, letterSpacing: 1.2),
+                            style: GoogleFonts.bebasNeue(
+                              color: Colors.white,
+                              fontSize: 28,
+                              letterSpacing: 1.2,
+                            ),
                           ),
                           GestureDetector(
                             onTap: () => Navigator.pop(dialogContext),
                             child: Container(
                               padding: const EdgeInsets.all(8),
-                              decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.1), shape: BoxShape.circle),
-                              child: const Icon(Icons.close, color: Colors.white, size: 20),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.1),
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(
+                                Icons.close,
+                                color: Colors.white,
+                                size: 20,
+                              ),
                             ),
-                          )
+                          ),
                         ],
                       ),
                       const SizedBox(height: 24),
                       TextField(
                         controller: nameCtrl,
                         style: const TextStyle(color: Colors.white),
-                        decoration: customDeco('Slot Name (e.g. Morning Batch)', Icons.fitness_center),
+                        decoration: customDeco(
+                          'Slot Name (e.g. Morning Batch)',
+                          Icons.fitness_center,
+                        ),
                       ),
                       const SizedBox(height: 16),
                       TextField(
                         controller: instructorCtrl,
                         style: const TextStyle(color: Colors.white),
-                        decoration: customDeco('Instructor Name', Icons.person_outline),
+                        decoration: customDeco(
+                          'Instructor Name',
+                          Icons.person_outline,
+                        ),
                       ),
                       const SizedBox(height: 16),
                       Row(
@@ -259,18 +298,34 @@ class _SlotsScreenState extends State<SlotsScreen> {
                             child: TextField(
                               controller: startCtrl,
                               style: const TextStyle(color: Colors.white),
-                              decoration: customDeco('Start', Icons.access_time),
+                              decoration: customDeco(
+                                'Start',
+                                Icons.access_time,
+                              ),
                               readOnly: true,
                               onTap: () async {
                                 final initialParts = start24.split(':');
                                 final picked = await showTimePicker(
                                   context: dialogContext,
-                                  initialTime: TimeOfDay(hour: int.parse(initialParts[0]), minute: int.parse(initialParts[1])),
+                                  initialTime: TimeOfDay(
+                                    hour: int.parse(initialParts[0]),
+                                    minute: int.parse(initialParts[1]),
+                                  ),
                                 );
                                 if (picked != null) {
                                   setStateSB(() {
-                                    start24 = "${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}";
-                                    startCtrl.text = DateFormat('hh:mm a').format(DateTime(2000, 1, 1, picked.hour, picked.minute));
+                                    start24 =
+                                        "${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}";
+                                    startCtrl.text = DateFormat('hh:mm a')
+                                        .format(
+                                          DateTime(
+                                            2000,
+                                            1,
+                                            1,
+                                            picked.hour,
+                                            picked.minute,
+                                          ),
+                                        );
                                   });
                                 }
                               },
@@ -281,18 +336,33 @@ class _SlotsScreenState extends State<SlotsScreen> {
                             child: TextField(
                               controller: endCtrl,
                               style: const TextStyle(color: Colors.white),
-                              decoration: customDeco('End', Icons.access_time_filled),
+                              decoration: customDeco(
+                                'End',
+                                Icons.access_time_filled,
+                              ),
                               readOnly: true,
                               onTap: () async {
                                 final initialParts = end24.split(':');
                                 final picked = await showTimePicker(
                                   context: dialogContext,
-                                  initialTime: TimeOfDay(hour: int.parse(initialParts[0]), minute: int.parse(initialParts[1])),
+                                  initialTime: TimeOfDay(
+                                    hour: int.parse(initialParts[0]),
+                                    minute: int.parse(initialParts[1]),
+                                  ),
                                 );
                                 if (picked != null) {
                                   setStateSB(() {
-                                    end24 = "${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}";
-                                    endCtrl.text = DateFormat('hh:mm a').format(DateTime(2000, 1, 1, picked.hour, picked.minute));
+                                    end24 =
+                                        "${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}";
+                                    endCtrl.text = DateFormat('hh:mm a').format(
+                                      DateTime(
+                                        2000,
+                                        1,
+                                        1,
+                                        picked.hour,
+                                        picked.minute,
+                                      ),
+                                    );
                                   });
                                 }
                               },
@@ -305,7 +375,10 @@ class _SlotsScreenState extends State<SlotsScreen> {
                         controller: capacityCtrl,
                         keyboardType: TextInputType.number,
                         style: const TextStyle(color: Colors.white),
-                        decoration: customDeco('Capacity (Max limits)', Icons.groups),
+                        decoration: customDeco(
+                          'Capacity (Max limits)',
+                          Icons.groups,
+                        ),
                       ),
                       const SizedBox(height: 32),
                       SizedBox(
@@ -321,25 +394,42 @@ class _SlotsScreenState extends State<SlotsScreen> {
                                 'instructor_name': instructorCtrl.text,
                                 'start_time': "$start24:00",
                                 'end_time': "$end24:00",
-                                'capacity': int.tryParse(capacityCtrl.text) ?? 20,
+                                'capacity':
+                                    int.tryParse(capacityCtrl.text) ?? 20,
                               };
                               if (isEdit) {
-                                await supabaseService.updateSlot(slot['id'], data);
+                                await supabaseService.updateSlot(
+                                  slot['id'],
+                                  data,
+                                );
                               } else {
                                 await supabaseService.createSlot(data);
                               }
                               _loadSlots();
                             } catch (e) {
-                              if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
+                              if (mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(content: Text('Error: $e')),
+                                );
+                              }
                               setState(() => _isLoading = false);
                             }
                           },
                           style: ElevatedButton.styleFrom(
                             backgroundColor: orangeColor,
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
+                            ),
                             elevation: 0,
                           ),
-                          child: Text(isEdit ? 'Update Slot' : 'Create Slot', style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+                          child: Text(
+                            isEdit ? 'Update Slot' : 'Create Slot',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
                         ),
                       ),
                     ],
@@ -431,15 +521,41 @@ class _SlotsScreenState extends State<SlotsScreen> {
                   children: [
                     if (isFull)
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(color: Colors.red.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(12)),
-                        child: const Text('FULL', style: TextStyle(color: Colors.red, fontSize: 10, fontWeight: FontWeight.bold)),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.red.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Text(
+                          'FULL',
+                          style: TextStyle(
+                            color: Colors.red,
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
                       )
                     else
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(color: const Color(0xFFA8E063).withValues(alpha: 0.1), borderRadius: BorderRadius.circular(12)),
-                        child: Text('${capacity - booked} Left', style: const TextStyle(color: Color(0xFFA8E063), fontSize: 10, fontWeight: FontWeight.bold)),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFA8E063).withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          '${capacity - booked} Left',
+                          style: const TextStyle(
+                            color: Color(0xFFA8E063),
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
                       ),
                     const SizedBox(width: 8),
                     GestureDetector(
@@ -448,11 +564,29 @@ class _SlotsScreenState extends State<SlotsScreen> {
                           context: context,
                           builder: (ctx) => AlertDialog(
                             backgroundColor: cardColor,
-                            title: const Text('Delete Slot', style: TextStyle(color: Colors.white)),
-                            content: const Text('Are you sure you want to delete this slot? All bookings will be lost.', style: TextStyle(color: Colors.white70)),
+                            title: const Text(
+                              'Delete Slot',
+                              style: TextStyle(color: Colors.white),
+                            ),
+                            content: const Text(
+                              'Are you sure you want to delete this slot? All bookings will be lost.',
+                              style: TextStyle(color: Colors.white70),
+                            ),
                             actions: [
-                              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel', style: TextStyle(color: Colors.white54))),
-                              TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Delete', style: TextStyle(color: Colors.red))),
+                              TextButton(
+                                onPressed: () => Navigator.pop(ctx, false),
+                                child: const Text(
+                                  'Cancel',
+                                  style: TextStyle(color: Colors.white54),
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: () => Navigator.pop(ctx, true),
+                                child: const Text(
+                                  'Delete',
+                                  style: TextStyle(color: Colors.red),
+                                ),
+                              ),
                             ],
                           ),
                         );
@@ -462,15 +596,26 @@ class _SlotsScreenState extends State<SlotsScreen> {
                             await supabaseService.deleteSlot(slot['id']);
                             _loadSlots();
                           } catch (e) {
-                            if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text('Error: $e')),
+                              );
+                            }
                             setState(() => _isLoading = false);
                           }
                         }
                       },
                       child: Container(
                         padding: const EdgeInsets.all(6),
-                        decoration: BoxDecoration(color: Colors.red.withValues(alpha: 0.1), shape: BoxShape.circle),
-                        child: const Icon(Icons.delete_outline, color: Colors.red, size: 16),
+                        decoration: BoxDecoration(
+                          color: Colors.red.withValues(alpha: 0.1),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          Icons.delete_outline,
+                          color: Colors.red,
+                          size: 16,
+                        ),
                       ),
                     ),
                   ],
@@ -676,9 +821,10 @@ class _SlotDetailsSheetState extends State<_SlotDetailsSheet> {
                       widget.onBookingAdded();
                       _loadBookings();
                     } catch (e) {
-                      if (mounted)
+                      if (mounted) {
                         ScaffoldMessenger.of(context)
                             .showSnackBar(SnackBar(content: Text('Error: $e')));
+                      }
                       setState(() => _isLoading = false);
                     }
                   },
