@@ -1,10 +1,15 @@
 import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:screenshot/screenshot.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import 'package:google_fonts/google_fonts.dart';
+import 'package:gal/gal.dart';
 
 class QrSuccessScreen extends StatefulWidget {
   final Map<String, dynamic> memberData;
@@ -25,28 +30,93 @@ class _QrSuccessScreenState extends State<QrSuccessScreen> {
   static const Color greenColor = Color(0xFFA8E063);
 
   Future<void> _shareToWhatsApp() async {
-    final image = await _screenshotController.capture(delay: const Duration(milliseconds: 10));
+    final image = await _screenshotController.capture(
+      delay: const Duration(milliseconds: 10),
+    );
     if (image == null) return;
 
     final dir = await getTemporaryDirectory();
-    final file = File('${dir.path}/member_qr.png');
+    final shareDir = Directory('${dir.path}/share_plus');
+    if (!await shareDir.exists()) {
+      await shareDir.create(recursive: true);
+    }
+    final file = File('${shareDir.path}/member_qr.png');
     await file.writeAsBytes(image);
-    
-    final phone = widget.memberData['phone'] as String?;
+
+    String? phone = widget.memberData['phone'] as String?;
+    if (phone != null && phone.startsWith('NONE_')) {
+      phone = null; // Treat as no phone
+    }
 
     if (phone != null && phone.trim().isNotEmpty) {
-      // If phone is provided, we still need to use Share because url_launcher can't attach images automatically
-      // But we can let them share via standard intent. The user requested: "if number exists, open whatsapp".
-      // Unfortunately, WhatsApp image intent by specific number requires native coding.
-      // With share_plus, they will pick the contact manually. 
-      // To satisfy the specific phone number requirement as much as possible via web link:
-      // We can use url_launcher to open wa.me with a message, but it won't have the image.
-      // So we will just use standard share, which works globally.
-      // ignore: deprecated_member_use
-      await Share.shareXFiles([XFile(file.path)], text: 'Here is your Pro Fitness Studio Member QR Code!');
+      await _openWhatsAppChat(phone.trim(), file.path);
     } else {
-      // No phone provided. The user requested a dialog to enter the number.
       _showPhoneDialog(file.path);
+    }
+  }
+
+  Future<void> _sendSms() async {
+    String? phone = widget.memberData['phone'] as String?;
+    if (phone == null || phone.isEmpty || phone.startsWith('NONE_')) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('No valid phone number provided for this member'),
+        ),
+      );
+      return;
+    }
+
+    final memberCode = widget.memberData['memberCode'] ?? '';
+    final name = widget.memberData['name'] ?? '';
+    final message =
+        "Hi $name,\nWelcome to Pro Fitness Studio!\nYour Registration Number is: $memberCode\n\nUse this Registration Number in the Pro Fitness app to setup your password and access your dashboard.";
+
+    final uri = Uri.parse("sms:$phone?body=${Uri.encodeComponent(message)}");
+    try {
+      if (await canLaunchUrl(uri)) {
+        await launchUrl(uri);
+      } else {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Could not open SMS app')),
+          );
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Error: $e')));
+      }
+    }
+  }
+
+  static const platform = MethodChannel('com.profitness/whatsapp');
+
+  Future<void> _openWhatsAppChat(String phone, String imagePath) async {
+    // Format the phone number to start with country code if not already
+    String formattedPhone = phone.replaceAll(RegExp(r'[^0-9]'), '');
+    if (formattedPhone.startsWith('0')) {
+      formattedPhone = '92${formattedPhone.substring(1)}'; // Default to Pakistan country code +92
+    }
+
+    final memberCode = widget.memberData['memberCode'] ?? '';
+    final name = widget.memberData['name'] ?? '';
+    final text =
+        'Hi $name,\n\nWelcome to Pro Fitness Studio!\nYour Registration Number is: $memberCode\n\nUse this Registration Number in the Pro Fitness app to setup your password and access your dashboard.\n\n(QR Code link:\nhttps://api.qrserver.com/v1/create-qr-code/?size=500x500&data=$memberCode)';
+
+    // Copy to clipboard as a fallback because WhatsApp sometimes drops text when sharing images on the first launch
+    await Clipboard.setData(ClipboardData(text: text));
+
+    try {
+      await platform.invokeMethod('shareToWhatsApp', {
+        'phone': formattedPhone,
+        'text': text,
+        'imagePath': imagePath,
+      });
+    } catch (e) {
+      // Fallback to share sheet if WhatsApp is not installed
+      // ignore: deprecated_member_use
+      await Share.shareXFiles([XFile(imagePath)], text: text);
     }
   }
 
@@ -57,32 +127,51 @@ class _QrSuccessScreenState extends State<QrSuccessScreen> {
       builder: (context) {
         return AlertDialog(
           backgroundColor: cardColor,
-          title: const Text('Enter WhatsApp Number', style: TextStyle(color: Colors.white)),
+          title: Text(
+            'Enter WhatsApp Number',
+            style: GoogleFonts.inter(color: Colors.white),
+          ),
           content: TextField(
             controller: phoneController,
             keyboardType: TextInputType.phone,
-            style: const TextStyle(color: Colors.white),
-            decoration: const InputDecoration(
+            style: GoogleFonts.inter(color: Colors.white),
+            decoration: InputDecoration(
               hintText: 'e.g. 03001234567',
-              hintStyle: TextStyle(color: mutedColor),
-              enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: orangeColor)),
-              focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: orangeColor)),
+              hintStyle: GoogleFonts.inter(color: mutedColor),
+              enabledBorder: const UnderlineInputBorder(
+                borderSide: BorderSide(color: orangeColor),
+              ),
+              focusedBorder: const UnderlineInputBorder(
+                borderSide: BorderSide(color: orangeColor),
+              ),
             ),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel', style: TextStyle(color: mutedColor)),
+              child: Text(
+                'Cancel',
+                style: GoogleFonts.barlowCondensed(color: mutedColor),
+              ),
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(backgroundColor: orangeColor),
               onPressed: () async {
                 Navigator.pop(context);
-                // Share with the selected intent. Again, we use Share.shareXFiles.
-                // ignore: deprecated_member_use
-                await Share.shareXFiles([XFile(imagePath)], text: 'Here is your Pro Fitness Studio Member QR Code!');
+                final enteredPhone = phoneController.text.trim();
+                if (enteredPhone.isNotEmpty) {
+                  await _openWhatsAppChat(enteredPhone, imagePath);
+                } else {
+                  // ignore: deprecated_member_use
+                  await Share.shareXFiles([
+                    XFile(imagePath),
+                  ], text: 'Here is your Pro Fitness Studio Member QR Code!');
+                }
               },
-              child: const Text('Share', style: TextStyle(color: Colors.white)),
+              child: Text(
+                'Share',
+                style: GoogleFonts.inter(color: Colors.white),
+              ),
             ),
           ],
         );
@@ -91,114 +180,252 @@ class _QrSuccessScreenState extends State<QrSuccessScreen> {
   }
 
   Future<void> _saveToGallery() async {
-    // In MVP, we can just share it or inform them it's saved.
-    // Proper save to gallery requires image_gallery_saver package. 
-    // We'll show a snackbar for now.
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Use the Share button to save or send.'), backgroundColor: orangeColor),
-    );
+    bool hasAccess = await Gal.hasAccess();
+    if (!hasAccess) {
+      hasAccess = await Gal.requestAccess();
+    }
+
+    if (hasAccess) {
+      final image = await _screenshotController.capture(
+        delay: const Duration(milliseconds: 10),
+      );
+      if (image == null) return;
+
+      try {
+        await Gal.putImageBytes(
+          image,
+          name: "Member_QR_${widget.memberData['memberCode'] ?? 'PFS'}",
+        );
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('QR Code saved successfully!'),
+            backgroundColor: greenColor,
+            duration: Duration(seconds: 2),
+          ),
+        );
+      } catch (e) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Failed to save image.'),
+            backgroundColor: orangeColor,
+          ),
+        );
+      }
+    } else {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Storage permission is required to save QR Code.'),
+          backgroundColor: orangeColor,
+        ),
+      );
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final String memberCode = widget.memberData['memberCode'] ?? '';
     final String name = widget.memberData['name'] ?? '';
-    final String phone = widget.memberData['phone'] ?? 'Not provided';
+    String phone = widget.memberData['phone'] ?? 'Not provided';
+    if (phone.startsWith('NONE_')) {
+      phone = 'Not provided';
+    }
     final String plan = widget.memberData['plan'] ?? '';
     final String amount = widget.memberData['amount']?.toString() ?? '';
 
     return Scaffold(
       backgroundColor: bgColor,
       appBar: AppBar(
-        title: const Text('Member QR', style: TextStyle(fontWeight: FontWeight.bold)),
         backgroundColor: bgColor,
-        iconTheme: const IconThemeData(color: orangeColor),
+        elevation: 0,
+        centerTitle: false,
+        leading: Padding(
+          padding: const EdgeInsets.only(left: 16.0, top: 8.0, bottom: 8.0),
+          child: InkWell(
+            onTap: () => Navigator.pop(context),
+            borderRadius: BorderRadius.circular(20),
+            child: Container(
+              decoration: const BoxDecoration(
+                color: Color(0xFF1C1C1E),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.arrow_back_ios_new,
+                color: Colors.white,
+                size: 20,
+              ),
+            ),
+          ),
+        ),
+        title: Text(
+          'MEMBER QR',
+          style: GoogleFonts.bebasNeue(
+            color: Colors.white,
+            fontSize: 28,
+            letterSpacing: 1.0,
+          ),
+        ),
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 12.0),
         child: Column(
           children: [
-            // The QR Card that will be screenshotted
+            // The QR Card and Details that will be screenshotted
             Screenshot(
               controller: _screenshotController,
               child: Container(
-                decoration: BoxDecoration(
-                  color: cardColor,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: greenColor, width: 1.5),
-                ),
-                padding: const EdgeInsets.all(20.0),
+                color: bgColor, // Provide a solid background for the screenshot
                 child: Column(
                   children: [
-                    const Icon(Icons.check_circle_outline, color: greenColor, size: 48),
-                    const SizedBox(height: 12),
-                    const Text('Registration Successful!', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white)),
-                    const SizedBox(height: 6),
-                    Text('Code: $memberCode', style: const TextStyle(fontSize: 15, color: mutedColor)),
-                    const SizedBox(height: 20),
                     Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
-                      child: QrImageView(
-                        data: memberCode,
-                        version: QrVersions.auto,
-                        size: 180.0,
-                        backgroundColor: Colors.white,
+                      decoration: BoxDecoration(
+                        color: cardColor,
+                        borderRadius: BorderRadius.circular(24),
+                        border: Border.all(
+                          color: greenColor.withValues(alpha: 0.5),
+                          width: 1.5,
+                        ),
+                      ),
+                      padding: const EdgeInsets.all(24.0),
+                      child: Column(
+                        children: [
+                          const Icon(
+                            Icons.check_circle,
+                            color: greenColor,
+                            size: 56,
+                          ),
+                          const SizedBox(height: 16),
+                          Text(
+                            'Registration Successful!',
+                            style: GoogleFonts.inter(
+                              fontSize: 22,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.white,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            'Code: $memberCode',
+                            style: GoogleFonts.inter(
+                              fontSize: 16,
+                              color: mutedColor,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                          const SizedBox(height: 24),
+                          Container(
+                            padding: const EdgeInsets.all(16),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: QrImageView(
+                              data: memberCode,
+                              version: QrVersions.auto,
+                              size: 200.0,
+                              backgroundColor: Colors.white,
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          Text(
+                            'Scan this QR for Check-in',
+                            style: GoogleFonts.inter(
+                              color: mutedColor,
+                              fontSize: 14,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(height: 12),
-                    const Text('Scan this QR for Check-in', style: TextStyle(color: mutedColor, fontSize: 12)),
+                    const SizedBox(height: 24),
+
+                    // Member Details (Read-only)
+                    Container(
+                      decoration: BoxDecoration(
+                        color: cardColor,
+                        borderRadius: BorderRadius.circular(24),
+                      ),
+                      padding: const EdgeInsets.all(24),
+                      width: double.infinity,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'PERSONAL DETAILS',
+                            style: GoogleFonts.inter(
+                              color: mutedColor,
+                              fontSize: 12,
+                              letterSpacing: 1.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          _buildDetailRow(Icons.person_outline, name),
+                          const SizedBox(height: 16),
+                          _buildDetailRow(Icons.phone_outlined, phone),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 20.0),
+                            child: Divider(
+                              color: Colors.white.withValues(alpha: 0.1),
+                              height: 1,
+                            ),
+                          ),
+                          Text(
+                            'MEMBERSHIP PLAN',
+                            style: GoogleFonts.inter(
+                              color: mutedColor,
+                              fontSize: 12,
+                              letterSpacing: 1.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          _buildDetailRow(
+                            Icons.card_membership,
+                            plan.toUpperCase(),
+                          ),
+                          if (amount.isNotEmpty && amount != 'N/A') ...[
+                            const SizedBox(height: 16),
+                            _buildDetailRow(Icons.attach_money, 'Rs. $amount'),
+                          ],
+                        ],
+                      ),
+                    ),
                   ],
                 ),
               ),
             ),
-            const SizedBox(height: 24),
-            
-            // Member Details (Read-only)
-            Container(
-              decoration: BoxDecoration(
-                color: cardColor,
-                borderRadius: BorderRadius.circular(20),
-              ),
-              padding: const EdgeInsets.all(20),
-              width: double.infinity,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('PERSONAL DETAILS', style: TextStyle(color: mutedColor, fontSize: 11, letterSpacing: 1.2)),
-                  const SizedBox(height: 12),
-                  _buildDetailRow(Icons.person_outline, name),
-                  const SizedBox(height: 12),
-                  _buildDetailRow(Icons.phone_outlined, phone),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 16.0),
-                    child: Divider(color: Color(0xFF2C2C2E), height: 1),
-                  ),
-                  const Text('MEMBERSHIP PLAN', style: TextStyle(color: mutedColor, fontSize: 11, letterSpacing: 1.2)),
-                  const SizedBox(height: 12),
-                  _buildDetailRow(Icons.card_membership, plan.toUpperCase()),
-                  const SizedBox(height: 12),
-                  _buildDetailRow(Icons.attach_money, 'Rs. $amount'),
-                ],
-              ),
-            ),
-            
+
             const SizedBox(height: 32),
-            
+
             // Action Buttons
             Row(
               children: [
                 Expanded(
-                  child: ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF25D366), // WhatsApp Green
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  child: SizedBox(
+                    height: 54,
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: orangeColor, // Theme primary orange
+                        foregroundColor: Colors.white,
+                        elevation: 4,
+                        shadowColor: orangeColor.withValues(alpha: 0.5),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      onPressed: _shareToWhatsApp,
+                      icon: const Icon(Icons.share, size: 20),
+                      label: Text(
+                        'Share to WhatsApp',
+                        style: GoogleFonts.inter(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
                     ),
-                    onPressed: _shareToWhatsApp,
-                    icon: const Icon(Icons.share),
-                    label: const Text('Share to WhatsApp', style: TextStyle(fontWeight: FontWeight.bold)),
                   ),
                 ),
               ],
@@ -207,19 +434,61 @@ class _QrSuccessScreenState extends State<QrSuccessScreen> {
             Row(
               children: [
                 Expanded(
-                  child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: orangeColor,
-                      side: const BorderSide(color: orangeColor),
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  child: SizedBox(
+                    height: 54,
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(
+                          0xFF1C1C1E,
+                        ), // Theme dark card color
+                        foregroundColor: Colors.white,
+                        elevation: 2,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        side: const BorderSide(
+                          color: Color(0xFF2C2C2E),
+                          width: 1.5,
+                        ),
+                      ),
+                      onPressed: _saveToGallery,
+                      icon: const Icon(Icons.download, size: 20),
+                      label: Text(
+                        'Save QR Code',
+                        style: GoogleFonts.inter(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
                     ),
-                    onPressed: _saveToGallery,
-                    icon: const Icon(Icons.download),
-                    label: const Text('Save QR Code', style: TextStyle(fontWeight: FontWeight.bold)),
                   ),
                 ),
               ],
+            ),
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              height: 54,
+              child: ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF1C1C1E),
+                  foregroundColor: Colors.white,
+                  elevation: 2,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  side: const BorderSide(color: Color(0xFF2C2C2E), width: 1.5),
+                ),
+                onPressed: _sendSms,
+                icon: const Icon(Icons.message, size: 20),
+                label: Text(
+                  'Send Setup SMS',
+                  style: GoogleFonts.inter(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
             ),
             const SizedBox(height: 40),
           ],
