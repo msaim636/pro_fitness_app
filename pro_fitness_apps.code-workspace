@@ -1,0 +1,13 @@
+{
+  "folders": [
+    {
+      "path": "member-app"
+    },
+    {
+      "path": "admin-app"
+    }
+  ],
+  "settings": {
+    "dart.projectSearchDepth": 2
+  }
+}

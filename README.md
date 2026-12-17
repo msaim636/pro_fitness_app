@@ -1,1 +1,46 @@
 ÿþ
+# Pro Fitness Apps
+
+The original combined Flutter app has been split into two projects:
+
+- `member-app` â€” member sign-in and member features
+- `admin-app` â€” owner/staff sign-in and management features
+
+Each app keeps Android and Web support. Open either folder in VS Code, then run
+`flutter pub get` followed by `flutter run`.
+
+`super-admin-app` is a separate login-only app for creating admin accounts.
+Before using it:
+
+1. Run `database_scripts/secure_admin_accounts_and_tenant_rls.sql` in the
+   Supabase SQL Editor.
+2. Create the initial super-admin Auth user in the Supabase Dashboard, then
+   insert that user's UUID into `public.system_admins` from the SQL Editor:
+
+   ```sql
+   INSERT INTO public.system_admins (user_id)
+   VALUES ('AUTH_USER_UUID');
+   ```
+
+3. Add existing approved gym-admin users to `public.admin_accounts` there as
+   well. Accounts not explicitly added to this table cannot access the admin
+   app:
+
+   ```sql
+   INSERT INTO public.admin_accounts (user_id, email, full_name)
+   VALUES ('AUTH_USER_UUID', 'admin@example.com', 'Gym Admin');
+   ```
+4. Deploy `supabase/functions/admin-management` and configure its Supabase
+   Edge Function secrets before launching `super-admin-app`.
+
+The super admin sets each admin's password in the Add Admin form. Passwords
+are not returned by the Edge Function or retained in the dashboard. Database
+row-level security scopes gym members, staff, payments, and attendance to the
+signed-in admin's gym.
+
+Database and setup scripts remain in the project root for future use.
+
+To enable the optional daily Supabase heartbeat, run
+`database_scripts/daily_heartbeat.sql` once in the Supabase SQL Editor. It keeps
+one row and prunes old heartbeat job logs; Supabase may still pause a free
+project under its inactivity policy, so this is not guaranteed to prevent it.
