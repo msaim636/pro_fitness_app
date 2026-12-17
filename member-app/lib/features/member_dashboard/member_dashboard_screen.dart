@@ -1,0 +1,822 @@
+import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:go_router/go_router.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:flutter/cupertino.dart';
+
+import '../../services/supabase_service.dart';
+
+import 'package:intl/intl.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+
+import '../member_slot_booking/member_slot_booking_screen.dart';
+
+class MemberDashboardScreen extends StatefulWidget {
+  const MemberDashboardScreen({super.key});
+
+  @override
+  State<MemberDashboardScreen> createState() => _MemberDashboardScreenState();
+}
+
+class _MemberDashboardScreenState extends State<MemberDashboardScreen> {
+  static const Color bgColor = Color(0xFF0A0A0A);
+  static const Color cardColor = Color(0xFF1C1C1E);
+  static const Color orangeColor = Color(0xFFFF5722);
+  static const Color mutedColor = Color(0xFF8E8E93);
+  static const Color greenColor = Color(0xFFA8E063);
+
+  Map<String, dynamic>? _profile;
+  Map<String, dynamic>? _nowPlaying;
+  bool _isLoading = true;
+  int _currentIndex = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadProfile();
+  }
+
+  Future<void> _loadProfile() async {
+    try {
+      final profile = await SupabaseService().getMemberProfile();
+      final gymId = profile['user_id'];
+      if (gymId != null) {
+        _nowPlaying = await SupabaseService().getNowPlaying(gymId);
+      }
+
+      final expiryStr = profile['expiry_date'];
+      if (expiryStr != null) {
+        final expiry = DateTime.tryParse(expiryStr.toString());
+        if (expiry != null) {
+          final now = DateTime.now();
+          final daysLeft = expiry.difference(now).inDays;
+          if (daysLeft < 0) {
+            await Supabase.instance.client.auth.signOut();
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text(
+                    'Membership Expired! Please contact gym owner.',
+                  ),
+                  backgroundColor: Colors.red,
+                ),
+              );
+              context.go('/login');
+              return;
+            }
+          }
+        }
+      }
+
+      if (mounted) {
+        setState(() {
+          _profile = profile;
+          _isLoading = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isLoading = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString()), backgroundColor: Colors.red),
+        );
+      }
+    }
+  }
+
+  void _logout() async {
+    await Supabase.instance.client.auth.signOut();
+    if (mounted) context.go('/login');
+  }
+
+  void _showMyQRCode(String memberCode) {
+    showDialog(
+      context: context,
+      builder: (context) => Dialog(
+        backgroundColor: Colors.transparent,
+        child: Container(
+          padding: const EdgeInsets.all(24),
+          decoration: BoxDecoration(
+            color: cardColor,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(
+              color: orangeColor.withValues(alpha: 0.3),
+              width: 2,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: orangeColor.withValues(alpha: 0.2),
+                blurRadius: 30,
+                spreadRadius: -5,
+              ),
+            ],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'MY ACCESS PASS',
+                style: GoogleFonts.bebasNeue(
+                  color: Colors.white,
+                  fontSize: 32,
+                  letterSpacing: 1.5,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Scan this at the reception',
+                style: GoogleFonts.inter(color: mutedColor, fontSize: 14),
+              ),
+              const SizedBox(height: 32),
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: QrImageView(
+                  data: memberCode,
+                  version: QrVersions.auto,
+                  size: 200.0,
+                  backgroundColor: Colors.white,
+                ),
+              ),
+              const SizedBox(height: 24),
+              Text(
+                memberCode,
+                style: GoogleFonts.bebasNeue(
+                  color: orangeColor,
+                  fontSize: 28,
+                  letterSpacing: 2.0,
+                ),
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: cardColor,
+                    foregroundColor: Colors.white,
+                    side: const BorderSide(color: Colors.white10),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                  ),
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('CLOSE'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStreakCard(int streak) {
+    final badge = badgeForStreak(streak);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 24),
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1C1C1E),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.white10),
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: const Color(0x26000000),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.local_fire_department,
+              color: Color(0xFFFF5722),
+              size: 28,
+            ),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  streak > 0 ? '\${streak}-DAY STREAK' : 'START YOUR STREAK',
+                  style: GoogleFonts.bebasNeue(
+                    color: Colors.white,
+                    fontSize: 24,
+                    letterSpacing: 1.0,
+                  ),
+                ),
+                if (streak == 0)
+                  const Text(
+                    'Check in today to start your streak',
+                    style: TextStyle(color: Colors.white54, fontSize: 13),
+                  )
+                else if (badge != null)
+                  Container(
+                    margin: const EdgeInsets.only(top: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFF5722).withValues(alpha: 0.2),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      badge,
+                      style: const TextStyle(
+                        color: Color(0xFFFF5722),
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  )
+                else
+                  const Text(
+                    'Keep it up!',
+                    style: TextStyle(color: Colors.white54, fontSize: 13),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHomeTab(
+    String name,
+    String plan,
+    String memberCode,
+    DateTime? expiry,
+    int daysLeft,
+    bool isExpired,
+  ) {
+    return SingleChildScrollView(
+      physics: const BouncingScrollPhysics(),
+      child: Padding(
+        padding: const EdgeInsets.all(24.0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Header Row
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Image.asset(
+                  'assets/logo.png',
+                  height: 40,
+                  errorBuilder: (context, error, stackTrace) => const Icon(
+                    Icons.fitness_center,
+                    color: orangeColor,
+                    size: 40,
+                  ),
+                ),
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFFFF5722),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 10,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(30),
+                    ),
+                  ),
+                  onPressed: _logout,
+                  icon: const Icon(Icons.logout, color: Colors.white, size: 20),
+                  label: Text(
+                    'LOGOUT',
+                    style: GoogleFonts.bebasNeue(
+                      color: Colors.white,
+                      fontSize: 20,
+                      letterSpacing: 1.0,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 32),
+
+            // Now Playing Card
+            if (_nowPlaying != null) ...[
+              GestureDetector(
+                onTap: () => context.push(
+                  '/music_requests',
+                  extra: _profile?['user_id'],
+                ),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        orangeColor.withValues(alpha: 0.8),
+                        orangeColor.withValues(alpha: 0.4),
+                      ],
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.music_note,
+                        color: Colors.white,
+                        size: 32,
+                      ),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'NOW PLAYING 🎶',
+                              style: GoogleFonts.bebasNeue(
+                                color: Colors.white,
+                                fontSize: 16,
+                                letterSpacing: 1.0,
+                              ),
+                            ),
+                            Text(
+                              _nowPlaying!['song_title'] ?? '',
+                              style: GoogleFonts.inter(
+                                color: Colors.white,
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            if (_nowPlaying!['artist'] != null)
+                              Text(
+                                _nowPlaying!['artist'],
+                                style: GoogleFonts.inter(
+                                  color: Colors.white70,
+                                  fontSize: 14,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      const Icon(
+                        Icons.arrow_forward_ios,
+                        color: Colors.white,
+                        size: 16,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 24),
+            ] else ...[
+              GestureDetector(
+                onTap: () => context.push(
+                  '/music_requests',
+                  extra: _profile?['user_id'],
+                ),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 12,
+                    horizontal: 16,
+                  ),
+                  decoration: BoxDecoration(
+                    color: cardColor,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: orangeColor.withValues(alpha: 0.3),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(Icons.queue_music, color: orangeColor),
+                          const SizedBox(width: 12),
+                          Text(
+                            'Gym Music Requests',
+                            style: GoogleFonts.inter(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const Icon(
+                        Icons.arrow_forward_ios,
+                        color: mutedColor,
+                        size: 16,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 24),
+            ],
+
+            // User Greeting Profile Row
+            Row(
+              children: [
+                CircleAvatar(
+                  radius: 30,
+                  backgroundColor: cardColor,
+                  child: Text(
+                    name.toString().substring(0, 1).toUpperCase(),
+                    style: GoogleFonts.bebasNeue(
+                      color: orangeColor,
+                      fontSize: 32,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Welcome back,',
+                        style: GoogleFonts.inter(
+                          color: mutedColor,
+                          fontSize: 14,
+                        ),
+                      ),
+                      Text(
+                        name.toString().toUpperCase(),
+                        style: GoogleFonts.bebasNeue(
+                          color: Colors.white,
+                          fontSize: 32,
+                          letterSpacing: 1.0,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 32),
+
+            _buildStreakCard(_profile!['current_streak'] ?? 0),
+
+            // Big Neon Membership Card
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(24),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: isExpired
+                      ? [const Color(0xFF3A0000), cardColor]
+                      : [const Color(0xFF2A1100), cardColor],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(
+                  color: isExpired
+                      ? Colors.red.withValues(alpha: 0.3)
+                      : orangeColor.withValues(alpha: 0.3),
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: isExpired
+                        ? Colors.red.withValues(alpha: 0.1)
+                        : orangeColor.withValues(alpha: 0.1),
+                    blurRadius: 20,
+                    spreadRadius: -5,
+                  ),
+                ],
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isExpired
+                              ? Colors.red.withValues(alpha: 0.2)
+                              : orangeColor.withValues(alpha: 0.2),
+                          borderRadius: BorderRadius.circular(30),
+                        ),
+                        child: Text(
+                          isExpired ? 'EXPIRED' : 'ACTIVE',
+                          style: GoogleFonts.inter(
+                            color: isExpired ? Colors.redAccent : orangeColor,
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: 1.0,
+                          ),
+                        ),
+                      ),
+                      Icon(
+                        Icons.fitness_center,
+                        color: Colors.white.withValues(alpha: 0.2),
+                        size: 28,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 24),
+                  Text(
+                    'MEMBERSHIP PLAN',
+                    style: GoogleFonts.inter(
+                      color: Colors.white54,
+                      fontSize: 12,
+                      letterSpacing: 1.5,
+                    ),
+                  ),
+                  Text(
+                    plan.toString().toUpperCase(),
+                    style: GoogleFonts.bebasNeue(
+                      color: Colors.white,
+                      fontSize: 36,
+                      letterSpacing: 1.0,
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'EXPIRES ON',
+                            style: GoogleFonts.inter(
+                              color: Colors.white54,
+                              fontSize: 12,
+                              letterSpacing: 1.0,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            expiry != null
+                                ? DateFormat('MMM dd, yyyy').format(expiry)
+                                : 'N/A',
+                            style: GoogleFonts.inter(
+                              color: Colors.white,
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(
+                            'DAYS LEFT',
+                            style: GoogleFonts.inter(
+                              color: Colors.white54,
+                              fontSize: 12,
+                              letterSpacing: 1.0,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            daysLeft > 0 ? daysLeft.toString() : '0',
+                            style: GoogleFonts.bebasNeue(
+                              color: isExpired ? Colors.redAccent : greenColor,
+                              fontSize: 28,
+                              letterSpacing: 1.0,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 40),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTrainerTab() {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(
+            Icons.sports,
+            color: mutedColor.withValues(alpha: 0.2),
+            size: 80,
+          ),
+          const SizedBox(height: 16),
+          Text(
+            'TRAINER',
+            style: GoogleFonts.bebasNeue(
+              color: Colors.white,
+              fontSize: 32,
+              letterSpacing: 1.5,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Trainer features coming soon.',
+            style: GoogleFonts.inter(color: mutedColor, fontSize: 14),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBottomNav() {
+    final isFemale =
+        _profile?['gender'] == 'female' || _profile?['gender'] == 'Female';
+
+    return Container(
+      padding: const EdgeInsets.only(bottom: 24, top: 12),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1C1C1E),
+        border: Border(
+          top: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
+        ),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+        children: [
+          _navItem(
+            0,
+            CupertinoIcons.house_fill,
+            CupertinoIcons.house,
+            'Home',
+            'home',
+          ),
+          _navItem(1, Icons.people, Icons.people_outline, 'Trainer', 'members'),
+          _scanButton(),
+          if (isFemale)
+            _navItem(
+              2,
+              Icons.calendar_month,
+              Icons.calendar_today_outlined,
+              'Slots',
+              'slots',
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _navItem(
+    int index,
+    IconData selectedIcon,
+    IconData unselectedIcon,
+    String label,
+    String assetName,
+  ) {
+    final isSelected = _currentIndex == index;
+    final color = isSelected
+        ? const Color(0xFFFF5722)
+        : const Color(0xFF8E8E93);
+
+    return GestureDetector(
+      onTap: () {
+        setState(() {
+          _currentIndex = index;
+        });
+      },
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Image.asset(
+            isSelected
+                ? 'assets/icons/\${assetName}_active.png'
+                : 'assets/icons/\${assetName}_inactive.png',
+            width: 24,
+            height: 24,
+            errorBuilder: (context, error, stackTrace) => Icon(
+              isSelected ? selectedIcon : unselectedIcon,
+              color: color,
+              size: 24,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            label,
+            style: GoogleFonts.inter(
+              color: isSelected ? const Color(0xFFFF5722) : Colors.white,
+              fontSize: 10,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _scanButton() {
+    return GestureDetector(
+      onTap: () {
+        if (_profile != null && _profile!['member_code'] != null) {
+          _showMyQRCode(_profile!['member_code']);
+        }
+      },
+      child: Container(
+        width: 56,
+        height: 56,
+        decoration: BoxDecoration(
+          color: const Color(0xFFFF5722),
+          shape: BoxShape.circle,
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFFFF5722).withValues(alpha: 0.2),
+              blurRadius: 16,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: const Icon(Icons.qr_code_scanner, color: Colors.white, size: 28),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_isLoading) {
+      return const Scaffold(
+        backgroundColor: bgColor,
+        body: Center(child: CircularProgressIndicator(color: orangeColor)),
+      );
+    }
+
+    if (_profile == null) {
+      return Scaffold(
+        backgroundColor: bgColor,
+        body: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(Icons.error_outline, color: orangeColor, size: 64),
+              const SizedBox(height: 16),
+              Text(
+                'Could not load profile',
+                style: GoogleFonts.inter(color: Colors.white, fontSize: 18),
+              ),
+              const SizedBox(height: 24),
+              ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFFFF5722),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 32,
+                    vertical: 12,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(30),
+                  ),
+                ),
+                onPressed: _logout,
+                icon: const Icon(Icons.logout, color: Colors.white, size: 24),
+                label: Text(
+                  'LOGOUT',
+                  style: GoogleFonts.bebasNeue(
+                    color: Colors.white,
+                    fontSize: 24,
+                    letterSpacing: 1.0,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final name = _profile!['name'] ?? 'Member';
+    final plan = _profile!['plan_type'] ?? 'Monthly';
+    final memberCode = _profile!['member_code'] ?? '';
+    final expiryStr = _profile!['expiry_date'];
+    final expiry = expiryStr != null
+        ? DateTime.tryParse(expiryStr.toString())
+        : null;
+    final daysLeft = expiry != null
+        ? expiry.difference(DateTime.now()).inDays
+        : 0;
+
+    final bool isExpired = daysLeft <= 0;
+
+    return Scaffold(
+      backgroundColor: bgColor,
+      body: SafeArea(
+        child: IndexedStack(
+          index: _currentIndex,
+          children: [
+            _buildHomeTab(name, plan, memberCode, expiry, daysLeft, isExpired),
+            _buildTrainerTab(),
+            const MemberSlotBookingScreen(),
+          ],
+        ),
+      ),
+      bottomNavigationBar: _buildBottomNav(),
+    );
+  }
+}
